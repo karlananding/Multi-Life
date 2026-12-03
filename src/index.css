@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+/* Pixel art: never smooth sprites when scaling. Use integer scale factors. */
+@utility pixelated {
+  image-rendering: pixelated;
+}
+
+img,
+canvas {
+  image-rendering: pixelated;
+}
