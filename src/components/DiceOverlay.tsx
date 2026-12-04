@@ -23,14 +23,17 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
   const dice = run.dice ?? []
   const syn = run.synergy
   const canSwap = !!run.companionDie && !run.swapUsed
+  const used = new Set(dice.map((_, i) => i).sort((a, b) => dice[b].pip - dice[a].pip || a - b).slice(0, 3))
+  const size = dice.length + (run.companionDie ? 1 : 0) >= 5 ? 64 : 128
   return (
     <div className="overlay-in absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-[2px]">
       <div className="text-sm font-bold uppercase tracking-[0.3em] text-slate-300">Stage 1 · Symbol Synergy</div>
-      <div className="flex items-end gap-12 px-16 py-2">
+      <div className="flex max-w-full flex-wrap items-end justify-center gap-x-8 gap-y-3 px-6 py-2">
         {dice.map((d, i) => (
           <div key={`${i}-${d.symbol}-${d.pip}`} className="flex flex-col items-center gap-1">
-            <HybridDieView die={d} crack={crack} glow={!!syn?.symbol && d.symbol === syn.symbol}
+            <HybridDieView die={d} crack={crack} size={size} glow={!!syn?.symbol && d.symbol === syn.symbol}
               onClick={canSwap ? () => act.swapCompanionDie(i) : undefined} />
+            <span className={`text-[11px] font-bold ${used.has(i) ? 'text-amber-300' : 'text-slate-500'}`}>{used.has(i) ? '→ card' : 'not used'}</span>
             {gambler && !run.nudgeUsed && (
               <div className="flex gap-1">
                 <button disabled={d.pip <= 1} onClick={() => act.nudgePip(i, -1)} className="rounded border border-purple-400 bg-purple-950 px-2 text-sm font-black text-purple-200 hover:bg-purple-900 disabled:opacity-30">−1</button>
@@ -42,7 +45,7 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
         {run.companionDie && (
           <div className="ml-4 flex flex-col items-center gap-1 border-l border-slate-600 pl-4">
             <span className="text-xs text-indigo-300">Companion die (own palette)</span>
-            <HybridDieView die={run.companionDie} size={128} crack={0} />
+            <HybridDieView die={run.companionDie} size={size === 128 ? 128 : 64} crack={0} />
             <span className="text-xs text-slate-400">{canSwap ? 'Click a die to swap' : 'Swapped'}</span>
           </div>
         )}
@@ -51,7 +54,7 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
         {syn?.symbol ? `${SYMBOL_META[syn.symbol].icon} ×${syn.count} — ${syn.label}` : 'No matching symbols'}
       </div>
       {gambler && <div className="text-xs text-purple-300">🎰 {gambler}: {run.nudgeUsed ? 'nudge spent this dungeon' : 'one free ±1 pip nudge this dungeon (20% risk of being caught)'}</div>}
-      <div className="text-sm text-slate-300">Pips for Stage 2: <b className="text-white">{[...dice].map((d) => d.pip).sort((a, b) => b - a).slice(0, 3).join(' · ')}</b> <span className="text-slate-500">(666 crit · 111 fumble · 222–555 jackpots)</span></div>
+      <div className="text-sm text-slate-300">Your 3 cards follow the highest-pip dice: <b className="text-white">{[...used].sort((a, b) => a - b).map((i) => SYMBOL_META[dice[i].symbol].icon).join(' ')}</b> · Pips for Stage 2: <b className="text-white">{[...dice].map((d) => d.pip).sort((a, b) => b - a).slice(0, 3).join(' · ')}</b> <span className="text-slate-500">(666 crit · 111 fumble · 222–555 jackpots)</span></div>
       <div className="flex gap-3">
         <button onClick={act.pushLuck} disabled={run.rerollsLeft <= 0} className="rounded-lg border border-amber-500 bg-amber-950 px-4 py-2 font-bold text-amber-200 hover:bg-amber-900 disabled:opacity-30">🎲 Push your luck — reroll all ({run.rerollsLeft}/3 left · 💀💀 = trap)</button>
         <button onClick={act.confirmDice} className="rounded-lg bg-cyan-600 px-6 py-2 text-lg font-black hover:bg-cyan-500">Draw Cards →</button>

@@ -104,9 +104,9 @@ export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
   clothes: { kind: 'clothes', label: 'Pile of Clothes', cols: 1, rows: 1, icon: '👕', table: 'standard' },
   bag: { kind: 'bag', label: 'Standard Bag', cols: 1, rows: 2, icon: '🎒', table: 'standard' },
   drawer: { kind: 'drawer', label: 'Standard Drawer', cols: 2, rows: 1, icon: '🗄️', table: 'standard' },
-  rareSafe: { kind: 'rareSafe', label: 'Rare Safe', cols: 2, rows: 2, icon: '🧰', table: 'rareSafe' },
-  uniqueCabinet: { kind: 'uniqueCabinet', label: 'Unique Cabinet', cols: 2, rows: 3, icon: '🗃️', table: 'highRarity' },
-  legendaryCabinet: { kind: 'legendaryCabinet', label: 'Legendary Cabinet', cols: 2, rows: 4, icon: '🗄️', table: 'highRarity' },
+  rareSafe: { kind: 'rareSafe', label: 'Rare Safe', cols: 2, rows: 2, icon: '🧰', table: 'standard' },
+  uniqueCabinet: { kind: 'uniqueCabinet', label: 'Unique Cabinet', cols: 2, rows: 3, icon: '🗃️', table: 'standard' },
+  legendaryCabinet: { kind: 'legendaryCabinet', label: 'Legendary Cabinet', cols: 3, rows: 3, icon: '🗄️', table: 'standard' },
   mythicBox: { kind: 'mythicBox', label: 'Mythic Box', cols: 1, rows: 1, icon: '🎁', table: 'mythic' },
   vault: { kind: 'vault', label: 'Secret Vault', cols: 3, rows: 3, icon: '🔐', table: 'secret' },
   corpseHuman: { kind: 'corpseHuman', label: 'Corpse (head to toe)', cols: 1, rows: 4, icon: '🧍', table: 'standard' },
@@ -302,7 +302,7 @@ export const TUTORIAL_ROOM = [
 /** Entry-dice modifiers (by 3D6 sum); 666 additionally opens the Secret Room. */
 export const MODIFIERS: { min: number; max: number; mod: DungeonModifier }[] = [
   { min: 3, max: 5, mod: { id: 'blackout', name: 'Blackout', icon: '🌑', desc: 'Scout checks DC +2.' } },
-  { min: 6, max: 8, mod: { id: 'patrols', name: 'Heavy Patrols', icon: '🚨', desc: 'More combat encounters.' } },
+  { min: 6, max: 8, mod: { id: 'patrols', name: 'Heavy Patrols', icon: '🚨', desc: 'Each hero die has a 15% chance to land on ⚔️ Combat.' } },
   { min: 9, max: 12, mod: { id: 'quiet', name: 'Quiet Night', icon: '🌙', desc: 'No modifier.' } },
   { min: 13, max: 15, mod: { id: 'supply', name: 'Supply Drop', icon: '📦', desc: 'Rooms hold 1 extra container.' } },
   { min: 16, max: 18, mod: { id: 'bloodmoon', name: 'Blood Moon', icon: '🩸', desc: 'Enemies +25% stronger, loot luck ×1.5.' } },
@@ -322,7 +322,6 @@ export const PERKS: Perk[] = [
   { id: 'comboArtist', name: 'Combo Artist', icon: '🎰', desc: 'Pair ×3, triple ×6.' },
   { id: 'treasureHunter', name: 'Treasure Hunter', icon: '🗺️', desc: 'Scout reveals +1 container.' },
   { id: 'fortune', name: "Fortune's Favour", icon: '🍀', desc: 'LUK +2 tiers.' },
-  { id: 'leadership', name: 'Leadership', icon: '🎖️', desc: 'Party cap +1 (max 5).' },
   { id: 'secondWind', name: 'Second Wind', icon: '🌬️', desc: 'Heal 8% HP every turn.' },
   { id: 'elementalist', name: 'Elementalist', icon: '🌈', desc: 'Elemental reactions ×3 (not ×2).' },
   { id: 'sharpEyes', name: 'Sharp Eyes', icon: '🎯', desc: 'Combat [Miss] faces become [Attack].' },
@@ -374,6 +373,39 @@ export const CARDS: EncounterCard[] = [
   { id: 'cursedmirror', symbol: 'misfortune', rarity: 'common', title: 'Cursed Mirror', icon: '🪞', text: 'Your reflection grins without you.', stat: 'INT', dc: 13, effects: { critSuccess: [{ t: 'item', rarity: 'epic' }], success: [], normal: [{ t: 'mp', v: -20 }], fail: [{ t: 'curse', stat: 'random' }] } },
   { id: 'gas', symbol: 'misfortune', rarity: 'common', title: 'Gas Leak', icon: '☁️', text: 'Hold your breath.', stat: 'VIT', dc: 12, effects: { critSuccess: [{ t: 'xp', stat: 'VIT', v: 40 }], success: [{ t: 'hp', v: -5 }], normal: [{ t: 'hp', v: -15 }], fail: [{ t: 'hp', v: -25 }, { t: 'petHurt', v: 4 }] } },
   { id: 'ambushed', symbol: 'misfortune', rarity: 'rare', title: 'Ambushed!', icon: '🫣', text: 'They were waiting for you.', stat: 'AGI', dc: 14, effects: { critSuccess: [{ t: 'combat' }], success: [{ t: 'combat' }], normal: [{ t: 'injury' }, { t: 'combat' }], fail: [{ t: 'injury' }, { t: 'combat', elite: true }] } },
+  // ── Non-stat street events (dilute stat training; every symbol gets more variety) ──
+  // ⚔️ Combat
+  { id: 'mugging', symbol: 'combat', rarity: 'common', title: 'Street Mugging', icon: '🦹', text: 'Someone is being robbed in an alley.', stat: 'STR', dc: 12, effects: { critSuccess: [{ t: 'combat' }, { t: 'coins', v: 30 }], success: [{ t: 'combat' }, { t: 'coins', v: 15 }], normal: [{ t: 'combat' }], fail: [{ t: 'hp', v: -10 }, { t: 'coins', v: -15 }] } },
+  { id: 'turfwar', symbol: 'combat', rarity: 'common', title: 'Gang Turf War', icon: '🚬', text: 'Two crews clash. Pick off the stragglers.', stat: 'AGI', dc: 13, effects: { critSuccess: [{ t: 'coins', v: 40 }, { t: 'item' }], success: [{ t: 'coins', v: 20 }], normal: [{ t: 'combat' }], fail: [{ t: 'combat', elite: true }] } },
+  { id: 'bountyboard', symbol: 'combat', rarity: 'rare', title: 'Black-Market Bounty Board', icon: '📌', text: 'A wanted poster with your next target.', stat: 'INT', dc: 12, effects: { critSuccess: [{ t: 'combat', elite: true }, { t: 'item' }], success: [{ t: 'combat' }, { t: 'coins', v: 25 }], normal: [{ t: 'combat' }], fail: [{ t: 'injury' }, { t: 'combat' }] } },
+  { id: 'rogue-drone', symbol: 'combat', rarity: 'common', title: 'Rogue Delivery Drone', icon: '🛸', text: 'It still has a package clamped underneath.', stat: 'AGI', dc: 11, effects: { critSuccess: [{ t: 'item' }], success: [{ t: 'coins', v: 15 }, { t: 'item', category: 'consumable' }], normal: [{ t: 'combat' }], fail: [{ t: 'hp', v: -8 }] } },
+  // 🔍 Scout
+  { id: 'rumor', symbol: 'scout', rarity: 'common', title: 'Black-Market Rumor', icon: '🗣️', text: 'A fence whispers where the good stuff is hidden.', stat: 'INT', dc: 12, effects: { critSuccess: [{ t: 'reveal' }, { t: 'spawn', container: 'rareSafe' }], success: [{ t: 'reveal' }, { t: 'coins', v: 10 }], normal: [{ t: 'reveal' }], fail: [{ t: 'coins', v: -10 }] } },
+  { id: 'scavengers', symbol: 'scout', rarity: 'common', title: 'Rival Scavengers', icon: '🧤', text: 'Another crew is picking the place clean.', stat: 'AGI', dc: 12, effects: { critSuccess: [{ t: 'reveal' }, { t: 'item' }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }, { t: 'combat' }], fail: [{ t: 'combat' }] } },
+  { id: 'anomaly', symbol: 'scout', rarity: 'rare', title: 'Strange Anomaly', icon: '🌀', text: 'The air shimmers. Objects float and fall.', stat: 'LUK', dc: 13, effects: { critSuccess: [{ t: 'reveal' }, { t: 'item', category: 'relic' }], success: [{ t: 'reveal' }, { t: 'mp', v: 20 }], normal: [{ t: 'reveal' }, { t: 'mp', v: -10 }], fail: [{ t: 'curse', stat: 'random' }] } },
+  { id: 'lockbox', symbol: 'scout', rarity: 'common', title: 'Rusted Lockbox', icon: '🔒', text: 'Bolted under a desk, lock half rusted away.', stat: 'AGI', dc: 11, effects: { critSuccess: [{ t: 'spawn', container: 'uniqueCabinet' }], success: [{ t: 'spawn', container: 'bag' }], normal: [{ t: 'reveal' }], fail: [{ t: 'injury' }] } },
+  { id: 'blueprints', symbol: 'scout', rarity: 'common', title: 'Building Blueprints', icon: '📐', text: 'Floor plans pinned to a corkboard.', stat: 'INT', dc: 11, effects: { critSuccess: [{ t: 'reveal' }, { t: 'advance' }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }], fail: [{ t: 'hp', v: -5 }] } },
+  // 🏋️ Train / Growth (non-stat)
+  { id: 'mentor', symbol: 'train', rarity: 'common', title: "Street Mentor's Advice", icon: '🧓', text: 'An old survivor shares hard-won tricks.', stat: 'INT', dc: 11, effects: { critSuccess: [{ t: 'item' }, { t: 'mp', v: 30 }], success: [{ t: 'mp', v: 30 }, { t: 'hp', v: 15 }], normal: [{ t: 'hp', v: 10 }], fail: [{ t: 'mp', v: -10 }] } },
+  { id: 'dojo', symbol: 'train', rarity: 'common', title: 'Abandoned Dojo', icon: '🥋', text: 'Racks of dusty gear and a first-aid box.', stat: 'STR', dc: 11, effects: { critSuccess: [{ t: 'item', category: 'weapon' }], success: [{ t: 'item', category: 'consumable' }], normal: [{ t: 'coins', v: 10 }], fail: [{ t: 'injury' }] } },
+  { id: 'manual', symbol: 'train', rarity: 'rare', title: 'Black-Market Field Manual', icon: '📕', text: 'Smuggled tactics, half the pages missing.', stat: 'INT', dc: 13, effects: { critSuccess: [{ t: 'item', category: 'accessory' }], success: [{ t: 'coins', v: 20 }, { t: 'mp', v: 15 }], normal: [{ t: 'mp', v: 15 }], fail: [{ t: 'coins', v: -20 }] } },
+  { id: 'sparring', symbol: 'train', rarity: 'common', title: 'Sparring Partner', icon: '🤼', text: 'A wandering fighter wants a match.', stat: 'AGI', dc: 12, effects: { critSuccess: [{ t: 'recruit' }], success: [{ t: 'hp', v: 20 }, { t: 'coins', v: 10 }], normal: [{ t: 'hp', v: -5 }], fail: [{ t: 'injury' }] } },
+  // 🍀 Fortune
+  { id: 'vending', symbol: 'fortune', rarity: 'common', title: 'Broken Vending Machine', icon: '🥤', text: 'One good kick might do it.', stat: 'LUK', dc: 10, effects: { critSuccess: [{ t: 'item', category: 'consumable' }, { t: 'coins', v: 10 }], success: [{ t: 'item', category: 'consumable' }], normal: [{ t: 'coins', v: 5 }], fail: [{ t: 'hp', v: -5 }] } },
+  { id: 'busker', symbol: 'fortune', rarity: 'common', title: 'Street Performer', icon: '🎸', text: 'A busker bets you can name the song.', stat: 'LUK', dc: 11, effects: { critSuccess: [{ t: 'coins', v: 40 }], success: [{ t: 'coins', v: 15 }], normal: [], fail: [{ t: 'coins', v: -10 }] } },
+  { id: 'courier', symbol: 'fortune', rarity: 'common', title: 'Lost Courier Package', icon: '📦', text: 'Addressed to someone who will never collect it.', stat: 'LUK', dc: 12, effects: { critSuccess: [{ t: 'item' }], success: [{ t: 'coins', v: 25 }], normal: [{ t: 'coins', v: 8 }], fail: [{ t: 'combat' }] } },
+  { id: 'pawnshop', symbol: 'fortune', rarity: 'rare', title: 'Pawnshop Owner', icon: '💍', text: 'Still open. Still buying. Still selling.', stat: 'INT', dc: 10, effects: { critSuccess: [{ t: 'merchant' }, { t: 'coins', v: 20 }], success: [{ t: 'merchant' }], normal: [{ t: 'coins', v: 10 }], fail: [{ t: 'coins', v: -15 }] } },
+  { id: 'rations', symbol: 'fortune', rarity: 'common', title: 'Share Your Rations?', icon: '🥫', text: 'A starving family watches you eat.', stat: 'VIT', dc: 11, effects: { critSuccess: [{ t: 'recruit' }], success: [{ t: 'hp', v: 20 }, { t: 'coins', v: 20 }], normal: [{ t: 'hp', v: -10 }, { t: 'coins', v: 10 }], fail: [{ t: 'hp', v: -15 }] } },
+  // 💤 Rest
+  { id: 'safehouse', symbol: 'rest', rarity: 'common', title: 'Hidden Safehouse', icon: '🏚️', text: 'A locked room nobody has found yet.', stat: 'VIT', dc: 10, effects: { critSuccess: [{ t: 'hp', v: 80 }, { t: 'mp', v: 40 }], success: [{ t: 'hp', v: 50 }], normal: [{ t: 'hp', v: 25 }], fail: [{ t: 'combat' }] } },
+  { id: 'rooftop', symbol: 'rest', rarity: 'common', title: 'Rooftop Garden', icon: '🌿', text: 'Someone kept tomatoes alive up here.', stat: 'INT', dc: 10, effects: { critSuccess: [{ t: 'dish' }, { t: 'hp', v: 40 }], success: [{ t: 'hp', v: 35 }, { t: 'mp', v: 20 }], normal: [{ t: 'hp', v: 20 }], fail: [{ t: 'hp', v: -5 }] } },
+  { id: 'pirateradio', symbol: 'rest', rarity: 'rare', title: 'Pirate Radio Broadcast', icon: '📻', text: 'A voice reads the names of the missing. Yours is not one of them.', stat: 'INT', dc: 11, effects: { critSuccess: [{ t: 'coins', v: 20 }, { t: 'mp', v: 40 }], success: [{ t: 'mp', v: 30 }], normal: [{ t: 'mp', v: 10 }], fail: [{ t: 'mp', v: -10 }] } },
+  { id: 'conbini', symbol: 'rest', rarity: 'common', title: '24h Convenience Store', icon: '🏪', text: 'The lights still hum. The register is open.', stat: 'LUK', dc: 10, effects: { critSuccess: [{ t: 'item', category: 'consumable' }, { t: 'hp', v: 30 }], success: [{ t: 'hp', v: 30 }], normal: [{ t: 'coins', v: -5 }, { t: 'hp', v: 20 }], fail: [{ t: 'coins', v: -15 }] } },
+  // 💀 Misfortune
+  { id: 'pickpocket', symbol: 'misfortune', rarity: 'common', title: 'Pickpocket', icon: '🫳', text: 'A hand slips into your pocket.', stat: 'AGI', dc: 12, effects: { critSuccess: [{ t: 'coins', v: 20 }], success: [], normal: [{ t: 'coins', v: -15 }], fail: [{ t: 'coins', v: -30 }] } },
+  { id: 'collapse', symbol: 'misfortune', rarity: 'common', title: 'Ceiling Collapse', icon: '🧱', text: 'Plaster rains down. Then concrete.', stat: 'AGI', dc: 13, effects: { critSuccess: [], success: [{ t: 'hp', v: -5 }], normal: [{ t: 'hp', v: -15 }], fail: [{ t: 'injury' }, { t: 'hp', v: -10 }] } },
+  { id: 'psyecho', symbol: 'misfortune', rarity: 'rare', title: 'Psychic Echo', icon: '👁️', text: "Someone else's memories flood your head.", stat: 'INT', dc: 13, effects: { critSuccess: [{ t: 'mp', v: 30 }], success: [], normal: [{ t: 'mp', v: -20 }], fail: [{ t: 'curse', stat: 'random' }] } },
+  { id: 'sinkhole', symbol: 'misfortune', rarity: 'common', title: 'Sinkhole Ambush', icon: '🕳️', text: 'The floor gives way into a nest.', stat: 'VIT', dc: 12, effects: { critSuccess: [{ t: 'coins', v: 15 }], success: [{ t: 'combat' }], normal: [{ t: 'hp', v: -10 }, { t: 'combat' }], fail: [{ t: 'combat', elite: true }] } },
 ]
 
 export const ENDING_META = {

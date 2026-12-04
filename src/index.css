@@ -152,3 +152,9 @@ canvas {
 /* Drag-and-drop targets */
 .drop-ok { box-shadow: 0 0 0 2px #34d399, 0 0 12px rgba(52,211,153,0.7); }
 .drop-synth { box-shadow: 0 0 0 2px #e879f9, 0 0 14px rgba(232,121,249,0.85); animation: pulse 1s ease-in-out infinite; }
+
+/* Full-screen dice roll overlay: 150ms fade in / out */
+@keyframes roll-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes roll-out { from { opacity: 1; } to { opacity: 0; } }
+.roll-in { animation: roll-in 0.15s ease-out both; }
+.roll-out { animation: roll-out 0.15s ease-in both; pointer-events: none; }

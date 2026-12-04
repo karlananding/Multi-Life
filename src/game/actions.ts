@@ -14,12 +14,38 @@ import { RARITY_STYLE } from '../utils/ui'
 import {
   type Fx, BLESSING_CHANCE, CONTAINER_POOL, PARTY_MAX, addObject, clearTempCurses, tickCurses, withAbility, bagCap, addToBag, addXp, adoptPet, applyConsumable, bless, cleanseDeep, buildCombat, companionFalls,
   curse, defOf, derive, descendantOf, firstFree, genContainer, genRoom, giveItem, hasPerk, holdingContainer, injure, killPet,
-  lightObjects, log, makeRun, pad, recruit, statUp, drawDungeonCards, REROLLS_PER_DUNGEON,
+  lightObjects, log, makeRun, pad, recruit, statUp, drawDungeonCards, REROLLS_PER_DUNGEON, activationCount, trainingStat, TRAIN_WEIGHT, type RollDie,
 } from './rules'
 import { STAT_KEYS, editLegacy, loadComp, loadLegacy, markSeen, saveComp, saveRerolls } from './persist'
 
 type D = GameState
 const MULT_CLS = (m: number) => (m >= 10 ? 'text-6xl text-fuchsia-300 drop-shadow-[0_0_12px_#e879f9]' : m >= 4 ? 'text-5xl text-orange-400 drop-shadow-[0_0_8px_#fb923c]' : m >= 2 ? 'text-4xl text-yellow-300' : 'text-3xl text-white')
+
+const triple3 = (p: number[]) => (p.length === 3 && p[0] === p[1] && p[1] === p[2] ? p[0] : null)
+/** Full-screen roll overlay for plain pip dice. */
+const pipRoll = (pips: number[], title: string, cls?: string, sub?: string, labels?: string[]): Fx =>
+  ({ kind: 'roll', dice: pips.map((v, i) => ({ value: v, label: labels?.[i] })), title, cls, sub, triple: triple3(pips) })
+/** Indices of the 3 dice whose pips resolve Stage 2 (highest pips; stable order) — their symbols pick the 3 cards. */
+export const stageIdx = (dice: HybridDie[]) => dice.map((_, i) => i).sort((a, b) => dice[b].pip - dice[a].pip || a - b).slice(0, 3).sort((a, b) => a - b)
+/** Stage-1 roll overlay: every hybrid die (5+ wrap), the companion die, synergy and which dice become cards. */
+function nodeRoll(run: NonNullable<D['dungeon']>): Fx {
+  const dice = run.dice ?? []
+  const used = new Set(stageIdx(dice))
+  const syn = run.synergy
+  const list: RollDie[] = dice.map((x, i) => ({
+    value: x.pip, badge: SYMBOL_META[x.symbol].icon, glow: syn?.symbol && x.symbol === syn.symbol ? '#fbbf24' : undefined,
+    label: `${SYMBOL_META[x.symbol].icon} ${SYMBOL_META[x.symbol].label}${x.source === 'relic' ? ' · relic' : ''}${used.has(i) ? ' → card' : ''}`,
+  }))
+  if (run.companionDie) list.push({ value: run.companionDie.pip, badge: SYMBOL_META[run.companionDie.symbol].icon, tint: run.companionDie.tint, label: `🤝 Companion ${SYMBOL_META[run.companionDie.symbol].icon} (swap)` })
+  return {
+    kind: 'roll', dice: list, title: syn?.symbol ? `${SYMBOL_META[syn.symbol].icon}×${syn.count} ${syn.label}` : 'No matching symbols',
+    cls: syn?.count && syn.count >= 3 ? 'text-amber-300' : syn?.symbol === 'misfortune' ? 'text-fuchsia-300' : 'text-cyan-200',
+    sub: `Your 3 cards: ${[...used].map((i) => SYMBOL_META[dice[i].symbol].icon).join(' ')}`,
+  }
+}
+const isStatCard = (c: EncounterCard) => Object.values(c.effects).some((list) => list?.some((e) => e.t === 'xp' || e.t === 'statUp'))
+/** Card weight inside a symbol pool: stat-growth cards are diluted (training ×0.5 × stat weight, others ×0.6). */
+const cardWeight = (c: EncounterCard) => (isStatCard(c) ? (c.symbol === 'train' ? 0.5 * TRAIN_WEIGHT[c.stat] : 0.6) : 1)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Hub & dungeon entry
@@ -52,7 +78,7 @@ function dealDungeonDraw(d: D, fx: Fx[], spent: number) {
   const cards = drawDungeonCards(5 - d.runsLeft, dice)
   d.dungeonDraw = { dice, cards, spent, rollId: (d.dungeonDraw?.rollId ?? 0) + 1 }
   d.lastDice = dice
-  fx.push({ kind: 'dice' })
+  fx.push({ kind: 'dice' }, pipRoll(dice, `Expedition roll ${dice[0] + dice[1] + dice[2]}`, 'text-cyan-200', cards.map((c) => `${c.anomaly ? '🌀 ' : ''}${DUNGEON_MAP[c.id].icon} ${DUNGEON_MAP[c.id].name}`).join(' · ')))
   sfx.dice()
   const triple = dice[0] === dice[1] && dice[1] === dice[2]
   if (triple) { fx.push({ kind: 'toast', text: `🌀 ${dice.join('-')} — an Anomaly appears!`, cls: 'text-fuchsia-300' }); sfx.jackpot() }
@@ -104,7 +130,7 @@ function rollEntryDice(d: D, fx: Fx[]) {
     log(d, '🎰 666! A hidden Secret Room vault waits in the first room (Mythic 10%).')
   }
   log(d, `Entry roll ${dice.join('-')} (${sum}) → ${run.modifier ? `${run.modifier.icon} ${run.modifier.name}: ${run.modifier.desc}` : 'no modifier'}`)
-  fx.push({ kind: 'resultDice', pips: dice, triple: dice[0] === dice[1] && dice[1] === dice[2] ? dice[0] : null, label: run.modifier?.name ?? '', cls: 'text-cyan-200' })
+  fx.push(pipRoll(dice, `${run.modifier?.icon ?? ''} ${run.modifier?.name ?? 'Entry roll'} (${sum})`, 'text-cyan-200', run.modifier?.desc))
 }
 
 function enterDungeon(d: D) {
@@ -127,6 +153,8 @@ function rollNodeDice(d: D, fx: Fx[]) {
   if (!run || run.stage !== 'roll' || run.step >= run.maxSteps) return
   const x = derive(d)
   run.dice = Array.from({ length: x.diceCount }, (_, i) => (i < 3 ? rollHybrid('hero') : rollHybrid('relic')))
+  // Heavy Patrols: hero dice lean toward ⚔️ Combat
+  if (run.modifier?.id === 'patrols') run.dice.forEach((die) => { if (die.source === 'hero' && rng.chance(0.15)) die.symbol = 'combat' })
   const ally = d.party.find((m) => m.hp > 0)
   run.companionDie = ally ? { ...rollHybrid('companion'), tint: ally.element } : null
   // Fate Manipulator: doubles the natural 222–666 triple odds (5/216) on the three stage-2 pips
@@ -141,7 +169,7 @@ function rollNodeDice(d: D, fx: Fx[]) {
   run.synergy = evaluateSymbols(run.dice)
   run.stage = 'dice'
   d.lastDice = stagePips(run.dice)
-  fx.push({ kind: 'dice' })
+  fx.push({ kind: 'dice' }, nodeRoll(run))
   sfx.dice()
   if (run.synergy.count >= 3) sfx.jackpot()
   else if (run.synergy.count === 2) sfx.success()
@@ -186,7 +214,7 @@ function pushLuck(d: D, fx: Fx[]) {
   run.rerollsLeft -= 1
   run.synergy = evaluateSymbols(run.dice)
   d.lastDice = stagePips(run.dice)
-  fx.push({ kind: 'dice' })
+  fx.push({ kind: 'dice' }, nodeRoll(run))
   sfx.dice()
   const bad = run.dice.filter((x) => x.symbol === 'misfortune').length
   if (bad >= 2) {
@@ -216,7 +244,7 @@ function applySynergy(d: D, fx: Fx[]) {
       break
     case 'train':
       run.mults.xp = triple ? 3 : 1.5
-      if (triple) statUp(d, 'random')
+      if (triple) statUp(d, trainingStat())
       break
     case 'fortune':
       run.mults.coins = triple ? 2 : 1.5
@@ -246,17 +274,18 @@ const cardOk = (d: D, c: EncounterCard) => {
   return true
 }
 
-/** One card per die symbol, each with a rolled card rarity (LUK raises Rare/Epic odds). */
+/** Strict 1:1: the 3 Stage-2 dice (highest pips) each deal one card of exactly their symbol (LUK raises card rarity). */
 function dealCards(d: D) {
   const run = d.dungeon!
   const x = derive(d)
   const dice = run.dice ?? []
-  const symbols = [...new Set(dice.map((z) => z.symbol))]
-  while (symbols.length < 3) symbols.push(dice[symbols.length % Math.max(1, dice.length)]?.symbol ?? 'scout')
+  const symbols = stageIdx(dice).map((i) => dice[i].symbol)
   const runsDone = 5 - d.runsLeft
   const chosen: EncounterCard[] = []
-  for (const sym of symbols.slice(0, 3)) {
-    const pool = CARDS.filter((c) => c.symbol === sym && cardOk(d, c) && !chosen.includes(c))
+  for (const sym of symbols) {
+    const all = CARDS.filter((c) => c.symbol === sym && cardOk(d, c))
+    const fresh = all.filter((c) => !chosen.includes(c))
+    const pool = fresh.length ? fresh : all
     if (!pool.length) continue
     // Rare early encounters get a nudge so the pet and synthesis show up mid-run
     const stray = pool.find((c) => c.id === 'stray')
@@ -266,11 +295,8 @@ function dealCards(d: D) {
     const want = rollCardRarity(x.luckMult)
     const order = want === 'epic' ? ['epic', 'rare', 'common'] : want === 'rare' ? ['rare', 'common', 'epic'] : ['common', 'rare', 'epic']
     let pick: EncounterCard | null = null
-    for (const r of order) { const c = pool.filter((p) => p.rarity === r); if (c.length) { pick = rng.pick(c); break } }
+    for (const r of order) { const c = pool.filter((p) => p.rarity === r); if (c.length) { pick = rng.weighted(c, cardWeight); break } }
     if (pick) chosen.push(pick)
-  }
-  if (run.modifier?.id === 'patrols' && !chosen.some((c) => c.symbol === 'combat') && rng.chance(0.35)) {
-    chosen[chosen.length - 1] = rng.pick(CARDS.filter((c) => c.symbol === 'combat' && cardOk(d, c)))
   }
   run.cards = chosen
 }
@@ -313,8 +339,20 @@ function chooseCard(d: D, fx: Fx[], idx: number) {
   sfx.dice()
   const lines: string[] = []
   const mult = check.tier === 'critSuccess' ? 2 : 1
-  const res = applyEffects(d, fx, card.effects[check.tier] ?? [], lines, mult, check.tier)
+  const res = applyEffects(d, fx, card.effects[check.tier] ?? [], lines, mult, check.tier, card.symbol === 'train')
   let fight = res.fight
+  // Scout / exploration: the roll activates 0–3 of the room's hidden containers (never one already activated)
+  if (card.symbol === 'scout') {
+    let n = activationCount(check)
+    if (n > 0 && hasPerk(d, 'treasureHunter')) n = Math.min(3, n + 1)
+    const lit = lightObjects(d, n)
+    lines.push(n === 0 ? '🔦 Fumbled — no containers activated' : lit ? `🔦 ${lit} container${lit > 1 ? 's' : ''} activated` : 'No inactive containers left here')
+    if (check.triple === 6 && !run.secretUnlocked) {
+      run.secretUnlocked = true
+      addObject(d, 'vault', true, 'Secret Room Vault')
+      lines.push('🔐 6-6-6 — the Secret Room vault opens!')
+    }
+  }
   const t = check.triple
   if (t === 6) {
     d.pendingCombatBuff = true
@@ -346,7 +384,7 @@ function chooseCard(d: D, fx: Fx[], idx: number) {
     sfx.jackpot()
   } else if (check.tier === 'success' || check.tier === 'critSuccess') sfx.success()
   else if (check.tier === 'fail') sfx.fail()
-  fx.push({ kind: 'resultDice', pips: check.dice, triple: t, label: OUTCOME_LABEL[check.tier], cls: OUTCOME_COLOR[check.tier] })
+  fx.push(pipRoll(check.dice, OUTCOME_LABEL[check.tier], OUTCOME_COLOR[check.tier], `${card.icon} ${card.title}: ${check.dice.join('+')} ${check.mod >= 0 ? '+' : '−'} ${Math.abs(check.mod)} = ${check.total} vs DC ${check.dc}`))
   run.cards = null
   run.stage = 'result'
   run.lastResult = { card, check, lines }
@@ -354,7 +392,7 @@ function chooseCard(d: D, fx: Fx[], idx: number) {
   if (fight) startCombat(d, fx, fight)
 }
 
-function applyEffects(d: D, fx: Fx[], effects: Effect[], lines: string[], mult: number, tier: OutcomeTier) {
+function applyEffects(d: D, fx: Fx[], effects: Effect[], lines: string[], mult: number, tier: OutcomeTier, training = false) {
   const run = d.dungeon!
   const x = derive(d)
   let fight: 'normal' | 'elite' | null = null
@@ -366,11 +404,9 @@ function applyEffects(d: D, fx: Fx[], effects: Effect[], lines: string[], mult: 
         break
       case 'mp': { const v = Math.round((x.maxMp * e.v * (e.v > 0 ? mult : 1)) / 100); d.hero.mp = Math.max(0, Math.min(x.maxMp, d.hero.mp + v)); lines.push(`${v >= 0 ? '+' : ''}${v} MP`); break }
       case 'xp': { const v = Math.round(e.v * mult * run.mults.xp); addXp(d, e.stat, v); lines.push(`+${v} ${e.stat} XP`); break }
-      case 'statUp': lines.push(`${statUp(d, e.stat)} +1 tier`); break
+      case 'statUp': lines.push(`${statUp(d, e.stat === 'random' && training ? trainingStat() : e.stat)} +1 tier`); break
       case 'reveal': {
-        const n = (tier === 'critSuccess' ? 3 : tier === 'success' ? 2 : 1) + (hasPerk(d, 'treasureHunter') ? 1 : 0)
-        const lit = lightObjects(d, n)
-        lines.push(lit ? `🔦 ${lit} hidden container${lit > 1 ? 's' : ''} lit up` : 'Nothing else hides here')
+        // Container activation itself is roll-based for every Scout card (see chooseCard)
         const fo = withAbility(d, 'forensics')
         if (fo && tier === 'critSuccess') {
           run.room.forEach((o) => { if (!o.container && !o.fixed) o.minRare = true })
@@ -592,9 +628,10 @@ function rollRouteOff(d: D, fx: Fx[]) {
   const ro = d.rollOff
   if (!ro || ro.hero !== null) return
   const steady = d.party.filter((m) => m.trait === 'steady' && m.hp > 0 && m.name !== ro.companion).length
-  ro.hero = rng.d6() + steady
+  const hd = rng.d6()
+  ro.hero = hd + steady
   ro.ally = rng.d6()
-  fx.push({ kind: 'dice' })
+  fx.push({ kind: 'dice' }, pipRoll([hd, ro.ally], ro.hero >= ro.ally ? 'You win the roll-off' : `${ro.companion} wins the roll-off`, 'text-cyan-200', `${ro.hero}${steady ? ` (incl. +${steady} steady)` : ''} vs ${ro.ally}`, ['You', ro.companion]))
   sfx.dice()
 }
 
@@ -649,7 +686,7 @@ function rollHaggle(d: D, fx: Fx[]) {
   m.haggle = dice
   m.mult = sum <= 8 ? 1.2 : sum >= 13 ? 0.8 : 1
   d.lastDice = dice
-  fx.push({ kind: 'dice' }, { kind: 'resultDice', pips: dice, triple: dice[0] === dice[1] && dice[1] === dice[2] ? dice[0] : null, label: m.mult < 1 ? 'Bargain! Prices ×0.8' : m.mult > 1 ? 'Ripped off: prices ×1.2' : 'Fair prices ×1.0', cls: m.mult < 1 ? 'text-emerald-300' : m.mult > 1 ? 'text-red-400' : 'text-slate-200' })
+  fx.push({ kind: 'dice' }, pipRoll(dice, m.mult < 1 ? 'Bargain! Prices ×0.8' : m.mult > 1 ? 'Ripped off: prices ×1.2' : 'Fair prices ×1.0', m.mult < 1 ? 'text-emerald-300' : m.mult > 1 ? 'text-red-400' : 'text-slate-200', `Haggle ${sum} (3–8 ×1.2 · 9–12 ×1.0 · 13–18 ×0.8)`))
   sfx.dice()
 }
 
@@ -747,6 +784,16 @@ function startCombat(d: D, fx: Fx[], kind: 'normal' | 'elite' | 'guardian' | 'bo
   startTurn(d, fx)
 }
 
+/** Combat roll overlay: face icons, matching faces called out. */
+function faceRoll(dice: { face: CombatFace; held: boolean }[], title: string): Fx {
+  const groups = groupFaces(dice.map((z) => z.face))
+  const combos = [...groups.entries()].filter(([f, k]) => k >= 2 && f !== 'miss').map(([f, k]) => `${FACE_META[f].icon}×${k}`)
+  return {
+    kind: 'roll', title, cls: combos.length ? 'text-amber-300' : 'text-slate-100', sub: combos.length ? `Combo: ${combos.join(' · ')}` : 'No matching faces',
+    dice: dice.map((z) => ({ icon: FACE_META[z.face].icon, label: `${FACE_META[z.face].label}${z.held ? ' · held' : ''}`, held: z.held, glow: (groups.get(z.face) ?? 0) >= 2 && z.face !== 'miss' ? '#fbbf24' : undefined })),
+  }
+}
+
 function combatDiceCount(d: D) { return 3 + Math.min(1, derive(d).relics.has('extraDie') ? 1 : 0) }
 
 function startTurn(d: D, fx: Fx[]) {
@@ -763,7 +810,7 @@ function startTurn(d: D, fx: Fx[]) {
   }
   c.rerollsLeft = d.dungeon?.rerollsLeft ?? 0
   c.rolled = true
-  fx.push({ kind: 'dice' })
+  fx.push({ kind: 'dice' }, faceRoll(c.dice, `Turn ${c.turn}`))
   sfx.dice()
   if (hasPerk(d, 'secondWind') && c.turn > 1) { const x = derive(d); d.hero.hp = Math.min(x.maxHp, d.hero.hp + Math.round(x.maxHp * 0.08)) }
   if (c.enemies.some((e) => e.boss && e.hp > 0) && c.turn % 3 === 0) log(d, '⚠️ The Dictator charges ORBITAL DECREE — roll Defend!')
@@ -783,7 +830,7 @@ function rerollCombat(d: D, fx: Fx[]) {
   c.dice = c.dice.map((x) => (x.held ? x : { face: rollFace(hasPerk(d, 'sharpEyes')), held: false }))
   run.rerollsLeft -= 1
   c.rerollsLeft = run.rerollsLeft
-  fx.push({ kind: 'dice' })
+  fx.push({ kind: 'dice' }, faceRoll(c.dice, `Reroll (${run.rerollsLeft}/3 left)`))
   sfx.dice()
 }
 
@@ -1001,6 +1048,7 @@ function checkVictory(d: D, fx: Fx[]) {
   if (tiers) { for (let i = 0; i < tiers; i++) statUp(d, stat); up = `${stat} +${tiers} tier${tiers > 1 ? 's' : ''}` }
   else { addXp(d, stat, 60); up = `${stat} +60 XP` }
   d.lastDice = [sd, ad]
+  fx.push(pipRoll([sd, ad], `VICTORY · ${up}`, 'text-emerald-300', 'Stat die (6 = weakest) · Power die (6 → +2, 3–5 → +1)', [`Stat: ${stat}`, 'Power']))
   fx.push({ kind: 'toast', text: `VICTORY · 🎲${sd}/${ad} ${up}`, cls: 'text-emerald-300' }, { kind: 'vacuum', coins: Math.min(14, 4 + c.enemies.length * 3), gems: Math.min(14, gems) })
   sfx.success()
   log(d, `🏆 Victory! +${coins} coins, ${gems} XP gems. Stat die ${sd}, power die ${ad}: ${up}.`)
@@ -1081,7 +1129,7 @@ function rollCarryDie(d: D, fx: Fx[]) {
   const v = rng.d6()
   d.carry.die = v
   d.carry.allowed = v === 6 ? 2 : v >= 3 ? 1 : 0
-  fx.push({ kind: 'dice' })
+  fx.push({ kind: 'dice' }, pipRoll([v], `Carry over ${d.carry.allowed} item${d.carry.allowed === 1 ? '' : 's'}`, 'text-amber-200', 'Reincarnation Die: 1–2 nothing · 3–5 one item · 6 two items'))
   sfx.dice()
 }
 

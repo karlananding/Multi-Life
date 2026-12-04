@@ -1,7 +1,7 @@
 # Multi-Life — Game Design Bible (게임 디자인 바이블)
 
 > Master reference for the game's philosophy (근본), mechanics, exact formulas and current state.
-> Every number here was read from the code on `feat/modern-world-prototype` (commit after `cfd4c6e`).
+> Every number here was read from the code on `feat/modern-world-prototype` (playtest overhaul, Dec 2026).
 > When code and this file disagree, **the code wins** — then fix this file.
 > 코드와 이 문서가 다르면 코드가 기준이며, 이 문서를 고친다.
 
@@ -106,21 +106,22 @@ After every ending except meta, the **Reincarnation Die** (1d6) sets the carry-o
 
 ### LUCK — decoupled loot curve (행운 곡선)
 
-- Loot multiplier `L = luckForTier(tier)`. It is **linear** between anchors and **decoupled** from the
-  exponential combat curve:
+- Loot multiplier `L = luckForTier(tier)` has **diminishing returns** (about half the old power) and is
+  **decoupled** from the exponential combat curve. It is linear between these anchors:
 
-  | Grade | F | B | A | S+ |
-  | --- | --- | --- | --- | --- |
-  | L | 1.0× | 1.7× | 2.4× | **3.2× hard cap** |
+  | Grade | F | E | D | C | B | A | S | S+ |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | L | 1.00× | 1.20× | 1.36× | 1.50× | 1.61× | 1.70× | 1.75× | **1.80× hard cap** (`LUCK_CAP`) |
 
-  For reference, D ≈ 1.35×.
-- `luckMult = min(3.2, L × crackPenalty × (Blood Moon 1.5) × (loot boost 1.25))`.
+- `luckMult = min(1.8, L × crackPenalty × (Blood Moon 1.5) × (loot boost 1.25))`.
   Loot boost comes from a 6-6-6 entry, a 6-6-6 card result or an Anomaly expedition.
 - L is applied **only as a multiplicative weight** in `adjustedTable` (see §4). It is never added flatly.
 - Other uses of LUK:
   - Card rarity: Epic = 5·L %, Rare = 25·√L %.
   - Blessing chance: 0.5% × L per room.
-  - Synthesis bonus (see §4).
+  - Synthesis bonus, max +5 (see §4).
+  - LUK **training** weight is 0.35 (STR / VIT / AGI / INT 1.0): random training stat-ups and stat-training
+    card weights use `TRAIN_WEIGHT`, so LUK is trained about a third as often as a combat stat (measured 8.1%).
   - Checks: +0.5·log2(LUK power).
 
 ### Elements & combos (원소 반응)
@@ -163,8 +164,15 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
    | Rest | +25% HP | full HP/MP + Blessing |
    | Misfortune | trap −10% HP | deep curse + elite ambush |
 
-2. **Stage 2, cards & pips.** 3 encounter cards are dealt, one per symbol. Card pool: 34 cards with
-   Common / Rare / Epic card rarity. The best 3 pips resolve the chosen card:
+2. **Stage 2, cards & pips — strict 1:1.** The 3 dice with the highest pips (stable order) are the Stage-2 dice.
+   Each one deals **exactly one card of its own symbol**: rolling [Scout, Scout, Train] always shows
+   [Scout card, Scout card, Train card] (verified 5,000 deals, 0 mismatches, including 4-die rolls).
+   Card pool: **60 cards** (34 original + 26 non-stat street events: muggings, turf wars, bounty boards,
+   black-market rumors, rival scavengers, anomalies, mentors, vending machines, couriers, pawnshops, NPC dilemmas,
+   safehouses, pirate radio, pickpockets, collapses, sinkholes…). Inside a symbol, stat-growth cards are diluted:
+   weight ×0.5 × training-stat weight for Train cards, ×0.6 elsewhere (non-stat cards ×1). Stat-growth cards are
+   now ≈14% of all cards dealt. Card rarity (Common / Rare / Epic) still follows LUK. The best 3 pips resolve
+   the chosen card:
    - `mod = round(1.5·log2(stat power) + 0.5·log2(LUK power))`; `total = pips + mod` vs DC.
    - Outcomes: **6-6-6 = Critical Success** (rewards ×2) · **1-1-1 = Critical Fail** · total ≥ DC = Success ·
      ≥ DC − 3 = Normal · below that = Fail.
@@ -184,12 +192,25 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
   | Roll | Modifier |
   | --- | --- |
   | 3–5 | Blackout (scout DC +2) |
-  | 6–8 | Heavy Patrols (more combat) |
+  | 6–8 | Heavy Patrols (each hero die 15% → ⚔️ Combat, so combat cards stay 1:1 with the dice) |
   | 9–12 | Quiet Night (no modifier) |
   | 13–15 | Supply Drop (+1 container per room) |
   | 16–18 | Blood Moon (enemies +25%, loot luck ×1.5) |
 
   **6-6-6** also opens a Secret Room vault (3×3 grid, Mythic 10%) in room 1 and turns on the loot boost.
+
+### Full-screen roll overlay (주사위 연출)
+
+Every roll (exploration, push-luck, card resolution, combat turns and rerolls, entry dice, hub dungeon draw,
+merchant haggle, route roll-off, victory stat/power dice, Reincarnation Die) plays in `RollOverlay`:
+- a fixed full-viewport layer (`z-50`) that fades in over 150 ms;
+- the game behind it is dimmed and desaturated with `backdrop-filter: grayscale(0.85) brightness(0.45)`; the
+  layout underneath is untouched;
+- 192 px pixel dice (128 px for 9+) in full colour, wrapping for 5+ dice, each with a symbol badge and caption
+  (→ card, relic, companion, held), plus the outcome title and a sub-line;
+- auto-closes after 1.7 s; **click anywhere or press Space / Enter** to finish instantly (150 ms fade out).
+
+The in-stage Stage-1 panel (swap / nudge / push-luck) also wraps and shrinks dice to 64 px when 5+ are shown.
 
 ### Rerolls (리롤)
 
@@ -213,12 +234,12 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
 
   | Perk | Effect |
   | --- | --- |
+  | (Leadership was removed — the party is fixed at 2) | |
   | Iron Skin | DEF +25% |
   | Berserker | ×1.5 damage below 50% HP |
   | Combo Artist | pair ×3, triple ×6 |
   | Treasure Hunter | scout reveals +1 |
   | Fortune's Favour | LUK +2 tiers |
-  | Leadership | party cap +1, max 5 |
   | Second Wind | heal 8% per combat turn and 5% per room |
   | Elementalist | reactions ×3 |
   | Sharp Eyes | Miss faces become Attack |
@@ -245,31 +266,37 @@ Common (Gray) · Rare (Green) · Epic (Blue) · Unique (Purple) · Legendary (Go
 
 | Table | Common | Rare | Epic | Unique | Legendary | Mythic |
 | --- | --- | --- | --- | --- | --- | --- |
-| standard | 56.5 | 21.5 | 14 | 6.5 | 1 | 0.5 |
-| rareSafe | 0 | 63 | 25 | 10.4 | 1.2 | 0.4 |
-| highRarity (High-Risk zones) | 20 | 30 | 22.5 | 14 | 10 | 3.5 |
+| standard (every ordinary container in standard zones) | 53.5 | 23 | 15 | 7 | 1 | 0.5 |
+| highRarity (every container & corpse in High-Risk zones) | 20 | 30 | 22.5 | 14 | 10 | 3.5 |
 | secret (6-6-6 vault) | 0 | 22 | 25 | 25 | 18 | 10 |
-| mythic (Mythic Box) | 0 | 0 | 0 | 0 | 0 | 100 |
+| mythic (1×1 Mythic Box — **fixed**, not LUCK-scaled) | 51 | 23 | 15 | 7 | 1 | **3** |
 
-`adjustedTable(table, L)`:
+(`rareSafe` remains only as a legacy id equal to standard.)
+
+`adjustedTable(table, L)` (all tables except the Mythic Box):
 - Legendary & Mythic ×L; Unique ×√L. The top is capped at 95%.
 - The remainder is spread over Common / Rare / Epic, with Epic weighted ×√L.
 
-### Containers (grid = slot count; more slots = more rolls)
+### Containers — slot-count scaling only (칸 수로만 보상 증가)
 
-| Container | Grid | Table | Fill per slot |
+There is **no per-container rarity boost**. Every slot of every ordinary container (and every corpse, guardians
+included) rolls the **same dungeon table**: standard in standard zones, highRarity in High-Risk zones. A
+"higher-tier" container only pays more because it has **more grid slots**.
+
+| Container | Grid | Items per container (measured) | Fill per slot |
 | --- | --- | --- | --- |
-| Pile of Clothes | 1×1 | standard | 90% |
-| Bag | 1×2 | standard | 55% |
-| Drawer / Desk | 2×1 | standard | 55% |
-| Rare Safe | 2×2 | rareSafe | 55% |
-| Unique Cabinet | 2×3 | highRarity | 55% |
-| Legendary Cabinet | 2×4 | highRarity | 55% |
-| **Mythic Box** | **1×1** | mythic (always Mythic) | 100% |
-| Secret Vault | 3×3 | secret | 75% |
-| Human corpse | 1×4 | standard (guardian: rareSafe) | 50% (elite/guardian 65%) |
-| Monster remains | 2×2 | standard (guardian: rareSafe) | 50% (elite/guardian 65%) |
+| Pile of Clothes | 1×1 | 1.00 | 90% |
+| Bag | 1×2 | 1.30 | 55% |
+| Drawer / Desk | 2×1 | 1.30 | 55% |
+| Rare Safe | 2×2 | 2.24 | 55% |
+| Unique Cabinet | 2×3 | 3.30 | 55% |
+| Legendary Cabinet | **3×3** | 4.95 | 55% |
+| **Mythic Box** | **1×1** | 1.00 — mythic table (3.0% Mythic) | 100% |
+| Secret Vault | 3×3 | — secret table | 75% |
+| Human corpse | 1×4 | dungeon table | 50% (elite/guardian 65%) |
+| Monster remains | 2×2 | dungeon table | 50% (elite/guardian 65%) |
 
+Per-slot Legendary rate is the same for clothes through Legendary Cabinet (≈1.2–1.4% at LUCK D).
 Every container holds at least 1 item.
 
 ### Rooms (`genRoom`)
@@ -278,22 +305,34 @@ Every container holds at least 1 item.
 - **Standard pool:** clothes, bag, drawer, desk, plus a Rare Safe in **10%** of rooms (`STD_RARE_SAFE_CHANCE`).
 - **High-Risk pool:** 2 Rare-Safe-size crates, Unique Cabinet, Legendary Cabinet, Field Pack. Every container
   (and corpse) there rolls on **highRarity**.
-- **Mythic Box:** **0.5%** chance per room (`MYTHIC_BOX_CHANCE`), always one Mythic item.
+- **Mythic Box:** flat **0.5%** chance per room (`MYTHIC_BOX_CHANCE`), **never multiplied by LUCK** (measured
+  0.525% at F, 0.482% at S+). One slot with a fixed **3.0% Mythic** chance (measured 2.92%).
 - Danger > 0 (Dark route / Anomaly) upgrades 30% of containers one size
   (clothes → bag → drawer → Rare Safe → Unique → Legendary Cabinet).
-- Containers start dark. Scout successes light 1–3 (crit 3, success 2, normal 1; Treasure Hunter +1).
+- **Container activation (0–3 by roll, `activationCount`).** Containers start dark (blended into the backdrop).
+  Every **Scout** card resolution activates hidden containers by roll quality:
+
+  | Roll | Activated |
+  | --- | --- |
+  | 1-1-1 (critical fail) | **0** (plus the fumble penalty) |
+  | below DC (normal / fail) | **1** |
+  | DC or more | **2** |
+  | DC + 4 or more, or 6-6-6 | **3** (6-6-6 also opens the Secret Room vault if it isn't open) |
+
+  Treasure Hunter adds +1 (still max 3). **No re-activation:** activated object ids are tracked per run
+  (`run.activated`); an object that is lit, opened or already activated is never activated again.
 
 ### Verified rates (Vite SSR simulation of `genRoom` + `genContainer`)
 
 | Scenario | Common | Rare | Epic | Unique | Legendary | Mythic |
 | --- | --- | --- | --- | --- | --- | --- |
-| Standard @ F (200k drops) | 53.8% | 23.5% | 14.5% | 6.6% | 1.0% | 0.6% |
-| Standard @ D (200k) | 51.8% | 22.3% | 16.0% | 7.8% | 1.4% | 0.8% |
-| Standard @ S+ (200k) | 43.9% | 18.5% | 20.8% | 11.8% | 3.2% | 1.7% |
-| Bio Lab @ S+ (200k) | 7.1% | 10.7% | 14.2% | 24.8% | 32.0% | 11.2% |
+| Standard @ F (200k drops) | 53.5% | 23.0% | 15.0% | 7.1% | 1.0% | 0.5% |
+| Standard @ D (200k) | 51.1% | 22.0% | 16.7% | 8.2% | 1.3% | 0.7% |
+| Standard @ S+ (200k) | 48.7% | 21.0% | 18.2% | 9.4% | 1.8% | 0.9% |
+| Bio Lab @ S+ (200k) | 14.4% | 21.2% | 21.4% | 18.8% | 17.9% | 6.4% |
 
-In the first room of a standard dungeon at LUCK D (300k rooms, ≈5 drops per room):
-≥3 Legendaries **0.0027%**; ≥3 Legendary-or-Mythic **0.0087%**.
+In the first room of a standard dungeon at LUCK D (300k rooms, all containers opened):
+≥3 Legendaries **0.0053%**; ≥3 Legendary-or-Mythic 0.0143%.
 
 ### Fixed-rarity sources (intentional jackpots)
 
@@ -340,8 +379,8 @@ In the first room of a standard dungeon at LUCK D (300k rooms, ≈5 drops per ro
   | Unique | 2 / 32 / 56 / 10 | 4 / 48 / 43 / 5 |
   | Legendary | 0 / 15 / 60 / 25 | 1 / 28 / 56 / 15 |
 
-- **LUK bonus:** `clamp(round((L − 1) × 8), 0, 10)` points move from Fail to Success, so the maximum is **+10**
-  (reached at L ≥ 2.19, about A).
+- **LUK bonus:** `clamp(round((L − 1) × 6.25), 0, 5)` points move from Fail to Success, so the maximum is **+5**
+  (reached at the 1.8× cap, S+). F +0 · D +2 · B +4 · S+ +5.
 
 ### Item catalogue (Modern)
 
@@ -446,7 +485,9 @@ There is no scrolling dungeon list. The hub uses the same center-stage 3-card UI
 
 ## 7. Relic-Style Companions & Special Pets (동료와 펫)
 
-- Party cap **3** (Leadership perk +1, max **5**). Companions have **no gear slots**. Each has exactly
+- Party cap **2** (`PARTY_MAX = 2`, fixed; the Leadership perk was removed). Older states with 3–5 companions
+  keep their first two; the rest part ways and hand back their pouch items (`syncParty`). Companions have
+  **no gear slots**. Each has exactly
   **1 relic-style passive + 1 TRPG quirk**, chosen by rarity. Abilities don't stack: the first living holder counts.
 - Recruit rarity uses the birth odds (48/26/13/8/4/1). Recruit power multipliers:
   Common 1 · Rare 1.3 · Epic 1.6 · Unique 2 · Legendary 2.6 · Mythic 3.4.
@@ -497,13 +538,13 @@ There is no scrolling dungeon list. The hub uses the same center-stage 3-card UI
   2. **1×5 stats** + the equipped die (LUK badge, dice count, dungeon rerolls x/3, life rerolls).
   3. **Equipment doll** (helmet / weapon / armor / accessory / bag) with the **3 relics as a 1×3 column** to
      its right.
-  4. One-row party & pet (click to inspect passives).
+  4. One-row party (2 slots) & pet (click to inspect passives).
   5. **4×6 backpack**, with Sort / Synthesis / Scrap All in its header.
 
   The selected-item card floats beside the panel; Left Behind opens from the 📦 button.
 - **Center stage:** the room backdrop with pixel props **blended into the background** until a Scout success
-  lights them (glow by container rarity). Also shows dice overlays, result dice, jackpots, cut-ins, and the hub
-  3-card draw.
+  lights them (glow by container rarity). Also shows the Stage-1 dice panel, jackpots, cut-ins, and the hub
+  3-card draw. Dice rolls themselves play in the full-screen grayscale overlay (§3).
 - Interaction:
   - drag & drop to move, equip or unequip;
   - drop onto a matching copy to synthesize;

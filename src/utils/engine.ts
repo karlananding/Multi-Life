@@ -165,7 +165,7 @@ export function rollCardRarity(luckMult: number, r: Rng = rng): CardRarity {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 6-tier drop tables (LUCK loot multiplier 1.0× at F → 3.2× cap at S+)
+// 6-tier drop tables (LUCK loot multiplier 1.0× at F → 1.8× cap at S+)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'unique', 'legendary', 'mythic']
@@ -173,28 +173,31 @@ export const rarityIndex = (r: Rarity) => RARITIES.indexOf(r)
 export const rarityAt = (i: number): Rarity => RARITIES[Math.max(0, Math.min(5, i))]
 
 export const DROP_TABLES: Record<DropTableId, Record<Rarity, number>> = {
-  // Per-item weights at LUCK F. A whole standard room (with its occasional Rare Safe) lands on the design
-  // table ≈ Common 53.5% · Rare 23% · Epic 14% · Unique 7% · Legendary 1% · Mythic 0.5%. LUCK multiplies the
-  // top weights (Legendary/Mythic ×L, Unique/Epic ×√L) and renormalises: S+ (×3.2) → Legendary 3.2% · Mythic 1.6%.
-  standard: { common: 56.5, rare: 21.5, epic: 14, unique: 6.5, legendary: 1, mythic: 0.5 },
-  // Rare Safe: no Commons, but still a sane Legendary weight (it shows up in ordinary rooms)
-  rareSafe: { common: 0, rare: 63, epic: 25, unique: 10.4, legendary: 1.2, mythic: 0.4 },
-  // High-Risk dungeons (Military Base, Bio Lab, Area 51) roll every container here:
-  // Mythic 3.5% / Legendary 10% at F → 11.2% / 32% at LUCK S+. Only offered from expedition 3 (see DUNGEON_DRAW).
+  // Design table (per item at LUCK F). Every slot of every ordinary container rolls the SAME dungeon table:
+  // bigger containers only pay out more by having more grid slots. LUCK multiplies the top weights
+  // (Legendary/Mythic ×L, Unique/Epic ×√L) and renormalises: S+ (×1.8) → Legendary 1.8% · Mythic 0.9%.
+  standard: { common: 53.5, rare: 23, epic: 15, unique: 7, legendary: 1, mythic: 0.5 },
+  // Legacy id (old saves); no container rolls it any more — kept equal to standard
+  rareSafe: { common: 53.5, rare: 23, epic: 15, unique: 7, legendary: 1, mythic: 0.5 },
+  // High-Risk dungeons (Military Base, Bio Lab, Area 51): every container slot and corpse rolls here.
+  // Mythic 3.5% / Legendary 10% at F → 6.3% / 18% at LUCK S+. Only offered from expedition 3 (see drawDungeonCards).
   highRarity: { common: 20, rare: 30, epic: 22.5, unique: 14, legendary: 10, mythic: 3.5 },
-  // 666 Secret Room: Mythic 10%
+  // 666 Secret Room vault: Mythic 10%
   secret: { common: 0, rare: 22, epic: 25, unique: 25, legendary: 18, mythic: 10 },
-  // Mythic Box: 100% Mythic
-  mythic: { common: 0, rare: 0, epic: 0, unique: 0, legendary: 0, mythic: 100 },
+  // 1×1 Mythic Box (0.5% flat spawn per room): fixed 3.0% Mythic inside, not scaled by LUCK
+  mythic: { common: 51, rare: 23, epic: 15, unique: 7, legendary: 1, mythic: 3 },
 }
 
 /** Anti-reroll: cracks deepen from the 3rd reroll (loot luck ×0.75 → ×0.6 → ×0.45). */
 export const crackPenalty = (rerolls: number) => (rerolls >= 5 ? 0.45 : rerolls === 4 ? 0.6 : rerolls === 3 ? 0.75 : 1)
 
 /** Hard cap on the LUCK loot multiplier (reached at S+). */
-export const LUCK_CAP = 3.2
-/** Loot luck is linear in grade, decoupled from the exponential combat power curve. Anchors: F 1.0× · B 1.7× · A 2.4× · S+ 3.2×. */
-const LUCK_ANCHORS: [number, number][] = [[1, 1], [13, 1.7], [16, 2.4], [20, LUCK_CAP]]
+export const LUCK_CAP = 1.8
+/**
+ * Loot luck has diminishing returns, decoupled from the exponential combat power curve:
+ * F 1.00× · E 1.20× · D 1.36× · C 1.50× · B 1.61× · A 1.70× · S 1.75× · S+ 1.80× (cap). Linear between anchors.
+ */
+const LUCK_ANCHORS: [number, number][] = [[1, 1], [4, 1.2], [7, 1.36], [10, 1.5], [13, 1.61], [16, 1.7], [19, 1.75], [20, LUCK_CAP]]
 export function luckForTier(tier: number) {
   if (tier <= LUCK_ANCHORS[0][0]) return 1
   for (let i = 1; i < LUCK_ANCHORS.length; i++) {
@@ -205,7 +208,7 @@ export function luckForTier(tier: number) {
   return LUCK_CAP
 }
 
-/** LUCK effective power → loot multiplier (1.0× at F … 3.2× at S+), then the reroll-crack penalty. */
+/** LUCK effective power → loot multiplier (1.0× at F … 1.8× at S+), then the reroll-crack penalty. */
 export function luckMultiplier(lukPower: number, rerolls: number) {
   const tier = Math.log2(Math.max(lukPower, 0.01)) * 3 + 1
   return luckForTier(tier) * crackPenalty(rerolls)
@@ -293,8 +296,8 @@ export interface SynthPlan {
   jokers: number
 }
 
-/** LUK moves up to +10 points from Fail to Success. */
-export const synthLuckBonus = (luckMult: number) => Math.max(0, Math.min(10, Math.round((luckMult - 1) * 8)))
+/** LUK moves up to +5 points from Fail to Success (reached at the 1.8× cap). */
+export const synthLuckBonus = (luckMult: number) => Math.max(0, Math.min(5, Math.round((luckMult - 1) * 6.25)))
 
 export function planSynthesis(defs: ItemDef[], luckMult: number): SynthPlan | null {
   if (defs.length !== 2 && defs.length !== 3) return null

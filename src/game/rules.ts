@@ -27,8 +27,11 @@ export type Fx =
   | { kind: 'jackpot'; text: string; sub: string }
   | { kind: 'cutin'; text: string; sub: string }
   | { kind: 'vacuum'; coins: number; gems: number }
-  | { kind: 'resultDice'; pips: number[]; triple: number | null; label: string; cls: string }
+  | { kind: 'roll'; dice: RollDie[]; title: string; sub?: string; cls?: string; triple?: number | null }
   | { kind: 'dice' }
+
+/** One die in the full-screen roll overlay: pips (value) or a face icon, plus optional corner badge and caption. */
+export interface RollDie { value?: number; icon?: string; badge?: string; label?: string; tint?: Element; glow?: string; held?: boolean }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Small helpers
@@ -48,7 +51,8 @@ export const REROLLS_PER_DUNGEON = 3
 /** Blessings appear like Mythic loot: 0.5% per room before LUK. */
 export const BLESSING_CHANCE = 0.005
 export const TEMP_CURSE_TURNS = 3
-export const PARTY_MAX = 5
+/** Companion slots (each companion is a relic-style passive, so the party is capped at 2). */
+export const PARTY_MAX = 2
 /** Containers never drop compendium-only fish/dishes (those come from fishing and cooking). */
 export const CONTAINER_POOL = LOOT_POOL.filter((i) => !i.subtype)
 
@@ -241,7 +245,7 @@ export function createLife(): GameState {
   run.room = tutorialRoom()
   const g: GameState = {
     hero, inventory: pad(start.slice(0, POCKET), POCKET), equipment: { helmet: null, weapon: null, accessory: null, bag: null, armor: null },
-    relics: [null, null, null], shards: 0, coins: legacy.liberator ? 40 : 0, party: [], partyCap: 3, pet: null, perks: [], runsLeft: 5,
+    relics: [null, null, null], shards: 0, coins: legacy.liberator ? 40 : 0, party: [], partyCap: PARTY_MAX, pet: null, perks: [], runsLeft: 5,
     phase: 'tutorial', dungeon: run, combat: null, openContainer: null, lootQueue: [], leftBehind: [], merchant: null, perkChoices: null,
     rollOff: null, log, offerSeen: false, brainwashed: false, cleansedCurse: false, synthesisUnlocked: legacy.synthesisUnlocked,
     pendingCombatBuff: false, ending: null, carry: null, lastDice: [1, 1, 1], rerolls, kills: [], bossDefeated: false, townVisited: false,
@@ -279,10 +283,11 @@ const EQUIPMENT_CATS = ['weapon', 'armor', 'helmet', 'accessory', 'bag']
 export function genContainer(d: GameState, kind: ContainerKind, opts: { fixed?: (string | null)[]; label?: string; table?: DropTableId; fill?: number; minRare?: boolean } = {}): ContainerInstance {
   const def = CONTAINERS[kind]
   const n = def.cols * def.rows
-  const own = opts.table ?? def.table
-  // High-Risk dungeons: every ordinary container (and corpse) rolls on the High-Rarity table
+  // Every ordinary container slot rolls the dungeon's table (standard, or High-Rarity in High-Risk zones);
+  // bigger containers only pay more through more grid slots. Vault (secret) and Mythic Box keep their own tables.
   const highRisk = !!d.dungeon && !!DUNGEON_MAP[d.dungeon.id]?.highRisk
-  const table: DropTableId = highRisk && (own === 'standard' || own === 'rareSafe') ? 'highRarity' : own
+  const special = kind === 'vault' ? 'secret' : kind === 'mythicBox' ? 'mythic' : null
+  const table: DropTableId = opts.table ?? special ?? (highRisk ? 'highRarity' : 'standard')
   const luck = derive(d).luckMult
   let slots: Slots
   if (opts.fixed) slots = Array.from({ length: n }, (_, i) => (opts.fixed![i] ? makeItem(opts.fixed![i]!) : null))
@@ -345,15 +350,34 @@ export function addObject(d: GameState, kind: ContainerKind, lit: boolean, label
   }
   const o: RoomObject = { id: uid('o'), label: label ?? def.label, icon: def.icon, kind, lit, container: container ?? null, x, y }
   run.room.push(o)
+  if (lit) run.activated = [...(run.activated ?? []), o.id]
   return o
 }
 
 /** Scout success lights up 1–3 hidden objects. */
 export function lightObjects(d: GameState, count: number) {
-  const dark = rng.shuffle(d.dungeon?.room.filter((o) => !o.lit) ?? [])
-  dark.slice(0, count).forEach((o) => { o.lit = true })
-  return Math.min(count, dark.length)
+  const run = d.dungeon
+  if (!run) return 0
+  const done = new Set(run.activated ?? [])
+  // Never re-activate: anything already lit, opened or recorded as activated this run is skipped
+  const dark = rng.shuffle(run.room.filter((o) => !o.lit && !o.container && !done.has(o.id)))
+  const pick = dark.slice(0, Math.max(0, count))
+  pick.forEach((o) => { o.lit = true; done.add(o.id) })
+  run.activated = [...done]
+  return pick.length
 }
+
+/** Scout roll → containers activated: 1-1-1 → 0 · below DC → 1 · DC+ → 2 · DC+4 or 6-6-6 → 3. */
+export function activationCount(check: { tier: string; total: number; dc: number; triple: number | null }) {
+  if (check.triple === 1 || check.tier === 'critFail') return 0
+  if (check.triple === 6 || check.tier === 'critSuccess' || check.total >= check.dc + 4) return 3
+  if (check.tier === 'success') return 2
+  return 1
+}
+
+/** Training stat weights: LUK trains at roughly a third of a combat stat. */
+export const TRAIN_WEIGHT: Record<StatKey, number> = { STR: 1, VIT: 1, AGI: 1, INT: 1, LUK: 0.35 }
+export const trainingStat = (): StatKey => rng.weighted(STAT_KEYS, (k) => TRAIN_WEIGHT[k])
 
 export function addToBag(d: GameState, it: ItemInstance) {
   const i = firstFree(d.inventory)
@@ -590,6 +614,15 @@ export const bagCap = (d: GameState) => Math.min(BAG_MAX, (defOf(d.equipment.bag
  * assign an ability) and resizes the backpack to its capacity (overflow waits in Left Behind).
  */
 export function syncParty(d: GameState) {
+  // Party cap is 2: older states (3–5 slots) keep their first two companions; the rest part ways and hand back pouch items
+  if (d.partyCap !== PARTY_MAX) d.partyCap = PARTY_MAX
+  if (d.party.length > PARTY_MAX) {
+    const gone = d.party.splice(PARTY_MAX)
+    for (const m of gone) {
+      m.pouch.filter((p): p is ItemInstance => !!p).forEach((it) => giveItem(d, it, 'companion left'))
+      log(d, `👋 ${m.name} parts ways — only ${PARTY_MAX} companions can travel with you now.`)
+    }
+  }
   for (const m of d.party) {
     if (m.gear) {
       const items = Object.values(m.gear).filter((i): i is ItemInstance => !!i)

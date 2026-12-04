@@ -34,7 +34,10 @@ docs/                 GAME_DESIGN_BIBLE.md
 - **Zero runtime LLM / AI service calls.** All logic is rule data + seeded RNG.
 - State updates go through App's `update((d, fx) => …)` (structuredClone → action → `syncParty`); actions mutate
   the draft and push juice into `fx`. New state fields must be optional or migrated (old saves must never crash).
-- LUCK is a multiplicative weight factor applied only in `adjustedTable` (linear, capped at `LUCK_CAP`).
+- LUCK is a multiplicative weight factor applied only in `adjustedTable` (diminishing curve, `LUCK_CAP` 1.8×).
+- Containers scale by slot count only (every slot rolls the dungeon table); Mythic Box spawn is a flat 0.5%.
+- Encounter cards match the 3 Stage-2 dice symbols 1:1. Scout rolls activate 0–3 containers, never twice.
+- Party cap is 2 (`PARTY_MAX`). Every dice roll plays in the full-screen `RollOverlay` (fx `roll`).
 - Hub expedition choice is the dice-rolled 3-card draw in the center stage (no dungeon list).
 - Left panel must fit 100vh at 1080p and 900p with no vertical scrollbar.
 - oxlint `only-export-components`: keep non-component exports out of `.tsx` component files.

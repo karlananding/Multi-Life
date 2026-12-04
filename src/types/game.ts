@@ -504,6 +504,8 @@ export interface DungeonRun {
   rerollsLeft: number
   /** Anomaly expedition (hub triple): danger +1 and loot luck ×1.25 */
   anomaly?: boolean
+  /** Room-object ids already activated (lit) this run — never activated twice */
+  activated?: string[]
   /** Street Gambler: the free ±1 pip nudge has been spent this dungeon */
   nudgeUsed?: boolean
 }

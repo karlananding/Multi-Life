@@ -17,7 +17,7 @@ function OddsLine({ table, luck }: { table: 'standard' | 'highRarity' | 'secret'
   const t = adjustedTable(table, luck)
   return (
     <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
-      <span className="text-slate-500">Drop odds (LUCK ×{luck.toFixed(2)}, 1.0× at F → 3.2× cap at S+):</span>
+      <span className="text-slate-500">Drop odds (LUCK ×{luck.toFixed(2)}, 1.0× at F → 1.8× cap at S+):</span>
       {RARITIES.map((r) => <span key={r} className={RARITY_STYLE[r].text}>{RARITY_STYLE[r].label} {pct(Math.round(t[r] * 10) / 10)}</span>)}
     </div>
   )
