@@ -24,11 +24,13 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
   const syn = run.synergy
   const canSwap = !!run.companionDie && !run.swapUsed
   const used = new Set(dice.map((_, i) => i).sort((a, b) => dice[b].pip - dice[a].pip || a - b).slice(0, 3))
-  const size = dice.length + (run.companionDie ? 1 : 0) >= 5 ? 64 : 128
+  // 4+ dice (relic bonus die, companion die) shrink to 128px and wrap so nothing clips inside the stage
+  const many = dice.length + (run.companionDie ? 1 : 0) >= 4
+  const size = many ? 128 : 192
   return (
-    <div className="overlay-in absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-[2px]">
+    <div className="overlay-in absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-black/70 py-2 backdrop-blur-[2px]">
       <div className="text-sm font-bold uppercase tracking-[0.3em] text-slate-300">Stage 1 · Symbol Synergy</div>
-      <div className="flex max-w-full flex-wrap items-end justify-center gap-x-8 gap-y-3 px-6 py-2">
+      <div className={`flex max-w-full flex-wrap items-end justify-center px-6 py-1 ${many ? 'gap-6' : 'gap-12'}`}>
         {dice.map((d, i) => (
           <div key={`${i}-${d.symbol}-${d.pip}`} className="flex flex-col items-center gap-1">
             <HybridDieView die={d} crack={crack} size={size} glow={!!syn?.symbol && d.symbol === syn.symbol}
@@ -45,7 +47,7 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
         {run.companionDie && (
           <div className="ml-4 flex flex-col items-center gap-1 border-l border-slate-600 pl-4">
             <span className="text-xs text-indigo-300">Companion die (own palette)</span>
-            <HybridDieView die={run.companionDie} size={size === 128 ? 128 : 64} crack={0} />
+            <HybridDieView die={run.companionDie} size={128} crack={0} />
             <span className="text-xs text-slate-400">{canSwap ? 'Click a die to swap' : 'Swapped'}</span>
           </div>
         )}

@@ -213,7 +213,7 @@ merchant haggle, route roll-off, victory stat/power dice, Reincarnation Die) pla
   (→ card, relic, companion, held), plus the outcome title and a sub-line;
 - auto-closes after 1.7 s; **click anywhere or press Space / Enter** to finish instantly (150 ms fade out).
 
-The in-stage Stage-1 panel (swap / nudge / push-luck) also wraps and shrinks dice to 64 px when 5+ are shown.
+The in-stage Stage-1 panel (swap / nudge / push-luck) shows 192 px dice; with 4+ dice (relic bonus or companion die) they shrink to 128 px and wrap, so nothing clips.
 
 ### Rerolls (리롤)
 
