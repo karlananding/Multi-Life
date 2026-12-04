@@ -9,3 +9,58 @@ img,
 canvas {
   image-rendering: pixelated;
 }
+
+@theme {
+  --animate-shake: shake 0.3s cubic-bezier(.36,.07,.19,.97) both;
+  --animate-float-up: float-up 1s ease-out forwards;
+  --animate-sparkle: sparkle 0.6s ease-in-out infinite;
+  --animate-dice-roll: dice-roll 0.45s ease-out;
+  --animate-flash: flash 0.15s linear;
+  --animate-bob: bob 1.6s ease-in-out infinite;
+  --animate-pop: pop 0.35s ease-out;
+  --animate-jackpot: jackpot 0.5s ease-in-out infinite alternate;
+
+  @keyframes shake {
+    10%, 90% { transform: translate3d(-2px, 1px, 0); }
+    20%, 80% { transform: translate3d(4px, -2px, 0); }
+    30%, 50%, 70% { transform: translate3d(-6px, 2px, 0); }
+    40%, 60% { transform: translate3d(6px, -1px, 0); }
+  }
+  @keyframes float-up {
+    0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
+    15% { opacity: 1; transform: translate(-50%, -12px) scale(1.25); }
+    100% { opacity: 0; transform: translate(-50%, -70px) scale(1); }
+  }
+  @keyframes sparkle {
+    0%, 100% { box-shadow: 0 0 4px 1px currentColor; filter: brightness(1); }
+    50% { box-shadow: 0 0 16px 4px currentColor; filter: brightness(1.6); }
+  }
+  @keyframes dice-roll {
+    0% { transform: rotate(-200deg) scale(0.5); }
+    70% { transform: rotate(15deg) scale(1.15); }
+    100% { transform: rotate(0) scale(1); }
+  }
+  @keyframes flash {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(4) saturate(0); }
+  }
+  @keyframes pop {
+    0% { opacity: 0; transform: translateY(10px) scale(0.85); }
+    70% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+    100% { transform: none; }
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  @keyframes jackpot {
+    from { transform: scale(1); filter: hue-rotate(0deg); }
+    to { transform: scale(1.08); filter: hue-rotate(90deg); }
+  }
+}
+
+/* 0.05s hitstop: freeze every running animation on the stage */
+.hitstop, .hitstop * {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
