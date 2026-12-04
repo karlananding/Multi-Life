@@ -1,17 +1,18 @@
-import type { ReactNode } from 'react'
+import type { DragEvent, ReactNode } from 'react'
 import type { ItemInstance } from '../types/game'
 import { ITEM_MAP } from '../data/modernData'
-import { RARITY_STYLE, itemStatLine, rarityFrame } from '../utils/ui'
+import { rarityFrame } from '../utils/ui'
+import { hideTip, tipHandlers } from '../utils/stores'
 import Sparks from './Sparks'
 
-export function Bar({ v, max, cls, label, thin }: { v: number; max: number; cls: string; label?: string; thin?: boolean }) {
+export function Bar({ v, max, cls, label, thin, tall }: { v: number; max: number; cls: string; label?: string; thin?: boolean; tall?: boolean }) {
   const w = Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))
   return (
     <div className="flex w-full items-center gap-1">
       {label && <span className="w-6 text-xs font-bold text-slate-400">{label}</span>}
-      <div className={`relative flex-1 overflow-hidden rounded bg-slate-800 ${thin ? 'h-1.5' : 'h-4'}`}>
+      <div className={`relative flex-1 overflow-hidden rounded bg-slate-800 ${thin ? 'h-1.5' : tall ? 'h-8' : 'h-4'}`}>
         <div className={`h-full transition-all duration-300 ${cls}`} style={{ width: `${w}%` }} />
-        {!thin && <span className="absolute inset-0 text-center text-[11px] font-bold leading-4">{Math.max(0, Math.round(v))}/{max}</span>}
+        {!thin && <span className={`absolute inset-0 flex items-center justify-center font-bold ${tall ? 'text-sm' : 'text-[11px]'}`}>{Math.max(0, Math.round(v))}/{max}</span>}
       </div>
     </div>
   )
@@ -29,17 +30,27 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   return <div><div className="mb-2 text-base font-black uppercase tracking-wider text-cyan-300">{title}</div>{children}</div>
 }
 
-/** One item slot with rarity frame, glow, sparks and enhancement level. */
-export function ItemSlot({ it, label, onClick, onContext, size = 'h-12 w-12', ring = '', title }: {
-  it: ItemInstance | null; label?: string; onClick?: () => void; onContext?: () => void; size?: string; ring?: string; title?: string
+/** One item slot with rarity frame, glow, sparks, hover tooltip and optional drag-and-drop. */
+export function ItemSlot({ it, label, onClick, onContext, onDouble, size = 'h-12 w-12', ring = '', title, drag, icon }: {
+  it: ItemInstance | null; label?: string; onClick?: () => void; onContext?: () => void; onDouble?: () => void; size?: string; ring?: string; title?: string
+  /** Placeholder icon (silhouette) for an empty slot */
+  icon?: string
+  drag?: { onStart?: (e: DragEvent<HTMLButtonElement>) => void; onEnd?: () => void; onOver?: (e: DragEvent<HTMLButtonElement>) => void; onDrop?: (e: DragEvent<HTMLButtonElement>) => void }
 }) {
   const d = it ? ITEM_MAP[it.defId] : null
+  const tip = tipHandlers(it)
   return (
-    <button onClick={onClick} onContextMenu={(e) => { e.preventDefault(); onContext?.() }}
-      title={title ?? (d ? `${d.name} (${RARITY_STYLE[d.rarity].label}) — ${itemStatLine(d, it?.plus)}` : label ?? 'Empty')}
+    <button onClick={onClick} onDoubleClick={onDouble} onContextMenu={(e) => { e.preventDefault(); onContext?.() }}
+      {...tip}
+      draggable={!!(drag?.onStart && it)}
+      onDragStart={(e) => { hideTip(); drag?.onStart?.(e) }}
+      onDragEnd={() => drag?.onEnd?.()}
+      onDragOver={(e) => { if (drag?.onOver) drag.onOver(e) }}
+      onDrop={(e) => { if (drag?.onDrop) { e.preventDefault(); e.stopPropagation(); drag.onDrop(e) } }}
+      title={d ? undefined : title ?? label ?? 'Empty'}
       className={`relative flex shrink-0 flex-col items-center justify-center rounded border-2 ${size} ${d ? rarityFrame(d.rarity) : 'border-dashed border-slate-700 bg-slate-950'} ${ring}`}>
-      <span className="text-2xl leading-none">{d?.icon ?? ''}</span>
-      {!d && label && <span className="text-[10px] uppercase text-slate-500">{label}</span>}
+      <span className="pointer-events-none text-2xl leading-none">{d?.icon ?? (icon ? <span className="opacity-25 grayscale">{icon}</span> : '')}</span>
+      {!d && label && <span className="pointer-events-none text-[9px] uppercase leading-none text-slate-500">{label}</span>}
       {d && <Sparks rarity={d.rarity} />}
       {it && it.plus > 0 && <span className="absolute right-0.5 top-0 text-[10px] font-bold text-amber-300">+{it.plus}</span>}
     </button>

@@ -216,6 +216,17 @@ export function rollRarity(table: DropTableId, luckMult: number, r: Rng = rng): 
   return 'common'
 }
 
+/** Same table, but nothing above `max` (merchants stock up to Unique); the excess is renormalised. */
+export function rollRarityCapped(table: DropTableId, luckMult: number, max: Rarity, r: Rng = rng): Rarity {
+  const w = adjustedTable(table, luckMult)
+  const cap = rarityIndex(max)
+  const keys = RARITIES.filter((k) => rarityIndex(k) <= cap)
+  const total = keys.reduce((a, k) => a + w[k], 0)
+  let x = r.next() * total
+  for (const k of keys) { if ((x -= w[k]) < 0) return k }
+  return keys[0]
+}
+
 /** Picks an item of the rarity (nearest tier if none); Joker items get an ultra-low weight. */
 export function rollItemOfRarity(pool: ItemDef[], rarity: Rarity, r: Rng = rng, category?: ItemCategory): ItemDef {
   const idx = rarityIndex(rarity)

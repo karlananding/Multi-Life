@@ -68,6 +68,10 @@ export interface Badge {
   name: string
   desc: string
   kind: 'curse' | 'blessing' | 'injury'
+  /** Temporary curse: rooms left before it fades (also fades on leaving the dungeon) */
+  turns?: number
+  /** Deep curse: never fades; only a Blessing encounter or a Legendary+ potion cleanses it */
+  deep?: boolean
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -106,6 +110,8 @@ export interface ItemDef {
   heal?: number
   mp?: number
   cleanse?: boolean
+  /** Restores dungeon rerolls (Unique+ potions only; 99 = full restore) */
+  rerolls?: number
   relic?: RelicEffect
   diceAura?: 'gold' | 'mythic' | 'psychic'
   subtype?: 'fish' | 'dish'
@@ -203,6 +209,8 @@ export interface HybridDie {
   symbol: ActionSymbol
   pip: number
   source: 'hero' | 'companion' | 'relic'
+  /** Companion dice carry their owner's element palette */
+  tint?: Element
 }
 
 export interface Synergy {
@@ -309,6 +317,9 @@ export interface CompanionState {
   sprite: SpriteDef
   pouch: Slots
   homage: boolean
+  /** Companion rarity sets how many body slots are unlocked (C/R 1 · U 2 · L 3 · M 4) */
+  rarity: Rarity
+  gear: Partial<Record<EquipSlot, ItemInstance | null>>
 }
 
 export interface PetState {
@@ -463,10 +474,17 @@ export interface DungeonRun {
   opened: Record<string, ContainerInstance>
   /** Nodes fully resolved in this dungeon (early extraction unlocks after 5) */
   nodesCleared: number
+  /** Dice rerolls left this expedition (3 max; Unique+ potions restore them) */
+  rerollsLeft: number
 }
 
 export interface Merchant {
+  /** `price` is the base price; the haggle multiplier applies on top */
   stock: { item: ItemInstance; price: number }[]
+  /** Haggle dice (null until rolled): low → ×1.2, mid → ×1.0, high → ×0.8 */
+  haggle: number[] | null
+  mult: number
+  town: boolean
 }
 
 export interface RollOff {
@@ -516,4 +534,6 @@ export interface GameState {
   kills: string[]
   /** Throne choice result shown after the boss falls */
   bossDefeated: boolean
+  /** Town merchant already restocked for this hub visit */
+  townVisited: boolean
 }

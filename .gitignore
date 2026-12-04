@@ -25,4 +25,7 @@ dist-ssr
 
 # Licensed LimeZu art: keep local only (do not redistribute)
 public/assets/sprites/
-public/assets/game/
+public/assets/game/*
+# Original generated pixel art (scripts/generate-pixel-assets.py) is committed
+!public/assets/game/dice/
+!public/assets/game/props/

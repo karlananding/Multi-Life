@@ -130,3 +130,25 @@ canvas {
   100% { opacity: 0.2; transform: translate(var(--tx), var(--ty)) scale(0.5); }
 }
 .vacuum { position: absolute; animation: vacuum 0.95s cubic-bezier(.55,0,.9,.45) both; pointer-events: none; }
+
+/* 64×64 pixel dice: 6-frame tumble strip (steps) then the settled face */
+@keyframes die-tumble { from { background-position-x: 0; } to { background-position-x: calc(var(--ds) * -6); } }
+@keyframes die-hide { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes die-face-in { 0%, 90% { opacity: 0; transform: scale(0.9); } 100% { opacity: 1; transform: none; } }
+.die-tumble { animation: die-tumble 0.18s steps(6) 3, die-hide 0.54s linear forwards; }
+.die-face { animation: die-face-in 0.6s ease-out both; }
+
+/* Room props: lit containers pulse an outline glow in their rarity colour */
+@keyframes prop-glow {
+  0%, 100% { filter: brightness(1.15) drop-shadow(0 0 1px var(--glow)) drop-shadow(0 0 1px var(--glow)) drop-shadow(0 0 6px var(--glow)); }
+  50% { filter: brightness(1.35) drop-shadow(0 0 1px var(--glow)) drop-shadow(0 0 2px var(--glow)) drop-shadow(0 0 14px var(--glow)); }
+}
+.prop-lit { animation: prop-glow 1.6s ease-in-out infinite; }
+.prop-dark { filter: brightness(0.45) saturate(0.25) contrast(0.85); opacity: 0.65; mix-blend-mode: luminosity; }
+
+/* Right-edge bookmark tabs */
+.bookmark { writing-mode: vertical-rl; }
+
+/* Drag-and-drop targets */
+.drop-ok { box-shadow: 0 0 0 2px #34d399, 0 0 12px rgba(52,211,153,0.7); }
+.drop-synth { box-shadow: 0 0 0 2px #e879f9, 0 0 14px rgba(232,121,249,0.85); animation: pulse 1s ease-in-out infinite; }

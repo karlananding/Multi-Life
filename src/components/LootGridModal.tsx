@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Sparks from './Sparks'
 import type { CompanionState, ContainerInstance, PetState, Slots } from '../types/game'
-import { EMPTY_REVEAL_SECONDS, RARITY_STYLE, REVEAL_SECONDS, itemStatLine, pct, rarityFrame } from '../utils/ui'
+import { CONTAINER_RARITY, EMPTY_REVEAL_SECONDS, RARITY_STYLE, REVEAL_SECONDS, itemStatLine, pct, propFor, rarityFrame } from '../utils/ui'
+import { tipHandlers } from '../utils/stores'
+import { scrapValue } from '../game/actions'
 import { ITEM_MAP } from '../data/modernData'
 import { planSynthesis, rarityIndex, sfx, synthCompatible } from '../utils/engine'
 
@@ -69,6 +71,7 @@ export default function LootGridModal(p: Props) {
   }, [c.id, total, onRevealed])
 
   const allDone = shown >= total
+  const cs = RARITY_STYLE[CONTAINER_RARITY[c.kind]]
   const selItem = sel !== null ? c.slots[sel] : null
   const selDef = selItem ? ITEM_MAP[selItem.defId] : null
   const matDefs = mats.map((m) => (m.where === 'inv' ? p.inventory[m.idx] : c.slots[m.idx])).map((i) => (i ? ITEM_MAP[i.defId] : null))
@@ -94,9 +97,12 @@ export default function LootGridModal(p: Props) {
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={p.onClose}>
-      <div className="flex max-h-[94vh] gap-5 overflow-y-auto rounded-xl border border-cyan-500/50 bg-slate-900 p-5 shadow-[0_0_40px_rgba(34,211,238,0.25)]" onClick={(e) => e.stopPropagation()}>
+      <div className={`flex max-h-[94vh] gap-5 overflow-y-auto rounded-xl border-[3px] bg-slate-900 p-5 ${cs.border}`} style={{ boxShadow: `0 0 40px ${cs.hex}55` }} onClick={(e) => e.stopPropagation()}>
         <div className="flex flex-col items-center gap-2">
-          <div className="text-lg font-bold tracking-wide text-cyan-300">{c.label} <span className="text-slate-500">{c.cols}×{c.rows}</span></div>
+          <div className="flex items-center gap-2 text-lg font-bold tracking-wide" style={{ color: cs.hex, textShadow: `0 0 8px ${cs.hex}88` }}>
+            <img src={propFor(c.kind, c.label)} alt="" width={48} height={48} className="pixelated" />{c.label} <span className="text-slate-500">{c.cols}×{c.rows}</span>
+            <span className={`rounded px-1.5 text-[10px] uppercase ${cs.text} ${cs.bg}`}>{cs.label}</span>
+          </div>
           <div className="text-xs uppercase text-slate-400">{TABLE_LABEL[c.table] ?? c.table} · {Math.min(shown, total)}/{total} searched</div>
           <div className="grid gap-1.5 rounded bg-slate-950 p-2" style={{ gridTemplateColumns: `repeat(${c.cols}, ${CELL}px)` }}>
             {c.slots.map((s, i) => {
@@ -107,7 +113,8 @@ export default function LootGridModal(p: Props) {
               const telegraph = active && d && ri >= 1
               const isMat = mats.some((m) => m.where === 'loot' && m.idx === i)
               return (
-                <button key={i} onClick={() => pick(i)}
+                <button key={i} onClick={() => pick(i)} {...(hidden ? {} : tipHandlers(s))}
+                  onDoubleClick={() => { if (!hidden && d && EQUIPPABLE.includes(d.category)) { p.onEquip(i); done() } }}
                   onContextMenu={(e) => { e.preventDefault(); if (!hidden && d?.category === 'consumable') p.onUse(i) }}
                   className={`relative flex items-center justify-center overflow-visible rounded border-2 text-4xl transition-colors duration-300
                     ${telegraph ? `${RARITY_STYLE[d.rarity].border} ${RARITY_STYLE[d.rarity].text} animate-sparkle ${RARITY_STYLE[d.rarity].glow}`
@@ -147,14 +154,14 @@ export default function LootGridModal(p: Props) {
                 {EQUIPPABLE.includes(selDef.category) && <button onClick={() => { p.onEquip(sel!); done() }} className="rounded bg-amber-600 px-3 py-1 text-sm font-bold hover:bg-amber-500">⚡ Equip Now</button>}
                 <button onClick={() => { p.onTake(sel!); done() }} className="rounded bg-emerald-700 px-3 py-1 text-sm hover:bg-emerald-600">Take</button>
                 {selDef.category === 'consumable' && <button onClick={() => { p.onUse(sel!); done() }} className="rounded bg-pink-700 px-3 py-1 text-sm hover:bg-pink-600">Use</button>}
-                <button onClick={() => { p.onScrap(sel!); done() }} className="rounded bg-orange-800 px-3 py-1 text-sm hover:bg-orange-700">Scrap +{rarityIndex(selDef.rarity) * 2 + 1}◆</button>
+                <button onClick={() => { p.onScrap(sel!); done() }} className="rounded bg-orange-800 px-3 py-1 text-sm hover:bg-orange-700">Scrap +{scrapValue(selDef)}🪙</button>
                 {p.party.map((m, i) => m.pouch.some((x) => !x) && (
                   <button key={m.defId} onClick={() => { p.onStash(sel!, i); done() }} className="rounded bg-indigo-800 px-3 py-1 text-sm hover:bg-indigo-700">→ {m.name.split(' ')[0]}</button>
                 ))}
                 {p.pet?.alive && !p.pet.carry && <button onClick={() => { p.onStash(sel!, 'pet'); done() }} className="rounded bg-amber-800 px-3 py-1 text-sm hover:bg-amber-700">→ 🐕 Pet</button>}
               </div>
             </div>
-          ) : <div className="rounded border border-dashed border-slate-700 p-3 text-sm text-slate-400">Select a revealed item to inspect, Equip Now, take, use or stash it.{p.synthesisUnlocked ? ' Pick matching copies to synthesize — even with a full bag.' : ''}</div>}
+          ) : <div className="rounded border border-dashed border-slate-700 p-3 text-sm text-slate-400">Hover for details, double-click to equip, or select a revealed item to Equip Now, take, use or stash it.{p.synthesisUnlocked ? ' Pick matching copies to synthesize — even with a full bag.' : ''}</div>}
 
           {p.synthesisUnlocked && selDef && (
             <>
@@ -165,7 +172,7 @@ export default function LootGridModal(p: Props) {
                   const ok = canMat('inv', i)
                   const on = mats.some((m) => m.where === 'inv' && m.idx === i)
                   return (
-                    <button key={i} disabled={!ok} onClick={() => toggleMat({ where: 'inv', idx: i })}
+                    <button key={i} disabled={!ok} onClick={() => toggleMat({ where: 'inv', idx: i })} {...tipHandlers(s)}
                       className={`relative flex h-11 w-11 items-center justify-center rounded border text-2xl ${d ? `${RARITY_STYLE[d.rarity].border} ${RARITY_STYLE[d.rarity].glow}` : 'border-slate-800'}
                         ${ok ? 'ring-2 ring-fuchsia-400' : 'opacity-50'} ${on ? 'bg-fuchsia-900' : 'bg-slate-950'} ${ok && !on ? 'animate-pulse' : ''}`}>
                       {d?.icon}

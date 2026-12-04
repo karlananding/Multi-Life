@@ -5,7 +5,8 @@ import type { Derived } from '../game/rules'
 import { heroLayers, spriteLayers } from '../game/rules'
 import { CONTAINERS, DUNGEON_MAP, HUB_SCENE, ITEM_MAP, PET_SPRITE } from '../data/modernData'
 import { ELEMENT_META, rarityIndex } from '../utils/engine'
-import { rarityFrame } from '../utils/ui'
+import { CONTAINER_RARITY, RARITY_STYLE, propFor, rarityFrame } from '../utils/ui'
+import PixelDie from './PixelDie'
 import { sceneUrl, useImage } from '../utils/assets'
 import { Bar } from './common'
 import DiceOverlay from './DiceOverlay'
@@ -43,11 +44,11 @@ function ResultDice({ r }: { r: NonNullable<Juice['result']> }) {
   const bad = t === 1
   return (
     <div key={r.id} className={`overlay-flash pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 ${bad ? 'distort-bg' : t ? 'bg-amber-950/50' : 'bg-black/40'}`}>
-      <div className={`flex gap-4 ${bad ? 'distort' : ''}`}>
+      <div className={`flex gap-10 px-12 py-6 ${bad ? 'distort' : ''}`}>
         {r.pips.map((p, i) => (
-          <div key={i} className={`flex h-24 w-24 animate-dice-roll items-center justify-center rounded-xl border-4 text-6xl font-black
-            ${bad ? 'border-red-600 bg-black text-red-500 shadow-[0_0_30px_#dc2626]' : t ? 'border-amber-300 bg-slate-100 text-slate-900' : 'border-slate-400 bg-slate-100 text-slate-900'}`}
-            style={{ animationDelay: `${i * 0.08}s`, boxShadow: t && !bad ? `0 0 ${10 + t * 8}px #fbbf24` : undefined }}>{p}</div>
+          <PixelDie key={`${r.id}-${i}`} value={p} size={192} delay={i * 0.08}
+            ring={bad ? 'rounded-2xl bg-red-950/60 ring-4 ring-red-600' : ''}
+            glow={bad ? '#dc2626' : t ? (t >= 5 ? '#fde047' : '#fbbf24') : undefined} />
         ))}
       </div>
       <div className={`text-4xl font-black ${bad ? 'distort text-red-500' : t ? `text-amber-200 glow-${t}` : r.cls}`}>{bad ? '☠ 1 1 1 — CRITICAL FAIL ☠' : r.label}</div>
@@ -66,12 +67,13 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
   const lines = g.log.slice(-5)
 
   return (
-    <div className={`relative flex-1 overflow-hidden bg-gradient-to-br ${tint} ${j.shake ? 'animate-shake' : ''} ${j.freeze ? 'hitstop' : ''}`}>
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#04060b] px-6 py-8 pr-14">
+    <div className={`relative h-full w-full max-w-[1280px] overflow-hidden rounded-xl border-2 border-slate-700/80 bg-gradient-to-br shadow-[0_0_40px_rgba(0,0,0,0.8),inset_0_0_30px_rgba(0,0,0,0.6)] ${tint} ${j.shake ? 'animate-shake' : ''} ${j.freeze ? 'hitstop' : ''}`}>
       <SceneBackdrop scene={sceneKey} tint={tint} />
       {!sceneOk && <div className="pointer-events-none absolute inset-x-0 top-14 text-center text-5xl tracking-[1em] opacity-20">{dungeon?.decor ?? '🏙️ 🌆 🚧 🏚️'}</div>}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 border-t border-white/10 bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.03)_0_24px,transparent_24px_48px)]" />
 
-      <div className="absolute left-3 top-3 z-10 max-w-[55%] rounded bg-black/60 px-3 py-1.5">
+      <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[55%] rounded bg-black/60 px-3 py-1.5">
         <div className="text-base font-bold">
           {dungeon ? `${dungeon.icon} ${dungeon.name}` : '🏙️ Safehouse — Occupied City'}
           {dungeon?.highRisk && !dungeon.boss && <span className="ml-2 rounded bg-red-700 px-1.5 text-xs">HIGH RISK</span>}
@@ -80,28 +82,34 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
         {run && run.maxSteps > 0 && (
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-300">
             <span>Room <b className="text-white">{Math.min(run.step + 1, run.maxSteps)}</b>/{run.maxSteps}</span>
-            <div className="flex gap-0.5">{Array.from({ length: run.maxSteps }, (_, i) => <span key={i} className={`h-2 w-2 rounded-full ${i < run.step ? 'bg-emerald-400' : i === run.step ? 'bg-amber-300' : [3, 7].includes(i) ? 'bg-violet-500/60' : 'bg-slate-600'}`} />)}<span className="ml-0.5 text-xs">🚪</span></div>
+            <div className="flex gap-0.5">{Array.from({ length: run.maxSteps }, (_, i) => <span key={i} className={`h-2 w-2 rounded-full ${i < run.step ? 'bg-emerald-400' : i === run.step ? 'bg-amber-300' : i === 3 ? 'bg-violet-500/60' : 'bg-slate-600'}`} />)}<span className="ml-0.5 text-xs">🚪</span></div>
             {run.modifier && <span title={run.modifier.desc} className="rounded bg-slate-800 px-1.5 text-xs">{run.modifier.icon} {run.modifier.name}</span>}
             {run.route && <span className="rounded bg-slate-800 px-1.5 text-xs">{run.route.icon} {run.route.name}</span>}
           </div>
         )}
       </div>
 
-      {/* Room objects: stealthy until a Scout roll lights them */}
+      {/* Room objects: pixel props blended into the backdrop until a Scout success lights them */}
       {showRoom && run!.room.map((o) => {
         const c = o.container
         const empty = !!c && c.revealed && !c.slots.some(Boolean)
         const def = CONTAINERS[o.kind]
+        const rar = CONTAINER_RARITY[o.kind]
+        const hex = RARITY_STYLE[rar].hex
         const best = c && c.revealed ? c.slots.filter(Boolean).map((s) => ITEM_MAP[s!.defId]).sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity))[0] : null
         return (
           <button key={o.id} onClick={() => act.openObject(o.id)} style={{ left: `${o.x}%`, top: `${o.y}%` }}
-            className={`absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-lg border-2 px-2.5 py-1.5 transition
-              ${empty ? 'border-slate-700 bg-black/40 opacity-40' : o.lit ? (o.kind === 'vault' || o.kind === 'mythicBox' ? 'animate-sparkle border-fuchsia-400 bg-fuchsia-950/60 text-fuchsia-400' : o.kind.startsWith('corpse') ? 'border-rose-400 bg-rose-950/50 text-rose-300' : 'animate-sparkle border-cyan-400 bg-cyan-950/50 text-cyan-400')
-                : 'border-slate-700/50 bg-black/50 text-slate-600 grayscale'}`}>
-            <span className={`text-4xl ${o.lit ? '' : 'opacity-30 blur-[1px]'}`}>{o.lit ? o.icon : '❔'}</span>
-            <span className="text-xs font-bold">{o.lit ? o.label : 'Something in the dark'}</span>
-            {o.lit && <span className="text-[11px] text-slate-400">{def.cols}×{def.rows}{best ? ` · ${best.icon}` : ''}</span>}
-            {best && !empty && <span className={`absolute -right-1 -top-1 h-3 w-3 rounded-full border ${rarityFrame(best.rarity)}`} />}
+            aria-label={o.lit ? o.label : 'Dark corner'}
+            className={`group absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center transition duration-500 ${o.lit && !empty ? 'hover:-translate-y-[55%]' : ''}`}>
+            <img src={propFor(o.kind, o.label)} alt="" width={96} height={96} draggable={false}
+              className={`pixelated pointer-events-none transition-all duration-700 ${empty ? 'opacity-40 grayscale' : o.lit ? 'prop-lit' : 'prop-dark'}`}
+              style={{ width: 96, height: 96, ['--glow' as string]: hex }} />
+            {o.lit && (
+              <span className="mt-0.5 rounded bg-black/70 px-1.5 text-xs font-bold" style={{ color: hex, textShadow: `0 0 6px ${hex}` }}>
+                {o.label}{!empty && <span className="ml-1 text-[10px] text-slate-400">{def.cols}×{def.rows}{best ? ` · ${best.icon}` : ''}</span>}
+              </span>
+            )}
+            {best && !empty && <span className={`absolute right-1 top-1 h-3 w-3 rounded-full border ${rarityFrame(best.rarity)}`} />}
           </button>
         )
       })}
@@ -145,7 +153,7 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
       )}
 
       {/* Log */}
-      <div className="absolute right-3 top-3 z-10 w-[26rem] max-w-[42%] space-y-0.5 rounded bg-black/60 p-2 text-sm text-slate-300">
+      <div className="pointer-events-none absolute right-3 top-3 z-10 w-[26rem] max-w-[42%] space-y-0.5 rounded bg-black/60 p-2 text-sm text-slate-300">
         {lines.map((l, i) => <div key={`${g.log.length}-${i}`} className={i === lines.length - 1 ? 'text-slate-50' : 'opacity-60'}>{l}</div>)}
       </div>
 
@@ -179,6 +187,7 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
           })}
         </div>
       )}
+    </div>
     </div>
   )
 }

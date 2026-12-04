@@ -4,6 +4,7 @@ import { carryCandidates } from '../game/actions'
 import { ENDING_META, ENEMY_MAP, ITEM_MAP } from '../data/modernData'
 import { RARITY_STYLE } from '../utils/ui'
 import { BigBtn, ItemSlot } from './common'
+import PixelDie from './PixelDie'
 
 const ENDING_TEXT = {
   bad: 'Your vision fades on cold concrete. The city stays dark. But somewhere, the dice are already rolling again…',
@@ -42,7 +43,7 @@ export default function EndingScreen({ g, act, onNewLife }: { g: GameState; act:
             </>
           ) : (
             <>
-              <div className="my-2 flex items-center justify-center gap-3"><div className="flex h-16 w-16 animate-dice-roll items-center justify-center rounded-xl border-4 border-amber-300 bg-slate-100 text-4xl font-black text-slate-900">{carry.die}</div>
+              <div className="my-2 flex items-center justify-center gap-3"><PixelDie value={carry.die} size={128} glow="#fbbf24" rollKey={carry.die} />
                 <div className="text-left text-base">{carry.allowed ? `Choose ${carry.allowed} item${carry.allowed > 1 ? 's' : ''} to carry (${carry.picked.length}/${carry.allowed})` : 'The die forbids it: you arrive with nothing.'}</div></div>
               {carry.allowed > 0 && (
                 <div className="flex flex-wrap justify-center gap-1">

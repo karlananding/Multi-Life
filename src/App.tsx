@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GameState } from './types/game'
 import { SEED, sfx, uid } from './utils/engine'
 import { type Fx, defOf, derive, safeCreateLife } from './game/rules'
@@ -9,7 +9,10 @@ import LeftPanel from './components/LeftPanel'
 import Stage, { type FloatNum, type Juice } from './components/Stage'
 import BottomPanel from './components/Panels'
 import LootGridModal from './components/LootGridModal'
-import { MerchantModal, PerkModal, RouteModal } from './components/Modals'
+import { BlessingModal, MerchantModal, RouteModal } from './components/Modals'
+import TooltipLayer from './components/TooltipLayer'
+import { type BookmarkTab, BookmarkTabs, DiceSkinsModal, SettingsModal } from './components/Bookmarks'
+import { hideTip, settingsStore, useSettings } from './utils/stores'
 import Compendium from './components/Compendium'
 import EndingScreen, { MetaSequence } from './components/EndingScreen'
 
@@ -27,13 +30,19 @@ export default function App() {
   const [cutin, setCutin] = useState<Juice['cutin']>(null)
   const [vacuum, setVacuum] = useState<Juice['vacuum']>(null)
   const [result, setResult] = useState<Juice['result']>(null)
-  const [showComp, setShowComp] = useState(false)
+  const [tab, setTab] = useState<BookmarkTab | null>(null)
+  const settings = useSettings()
   const [confirmReroll, setConfirmReroll] = useState(false)
   const [rerolls, setRerolls] = useState(loadRerolls)
-  const [muted, setMuted] = useState(false)
   const [metaFade, setMetaFade] = useState(0)
 
   const dv = useMemo(() => derive(g), [g])
+
+  // Settings → sound and text size (external systems)
+  useEffect(() => {
+    sfx.muted = !settings.sound
+    document.documentElement.style.fontSize = settings.largeText ? '18px' : ''
+  }, [settings.sound, settings.largeText])
 
   // ── Juice runner: 0.05s hitstop → shake, flash, floating numbers, overlays ────
   const runFx = useCallback((fx: Fx[]) => {
@@ -43,13 +52,13 @@ export default function App() {
       for (const f of fx) {
         const id = Date.now() + Math.random()
         if (f.kind === 'float') fl.push({ id: uid('f'), text: f.text, cls: f.cls, side: f.side, idx: f.idx })
-        else if (f.kind === 'shake') { setShake(f.big ? 2 : 1); window.setTimeout(() => setShake(0), f.big ? 500 : 300) }
-        else if (f.kind === 'flash') { setFlash({ side: f.side, idx: f.idx }); window.setTimeout(() => setFlash(null), 150) }
+        else if (f.kind === 'shake') { if (!settingsStore.get().shake) continue; setShake(f.big ? 2 : 1); window.setTimeout(() => setShake(0), f.big ? 500 : 300) }
+        else if (f.kind === 'flash') { if (!settingsStore.get().flashes) continue; setFlash({ side: f.side, idx: f.idx }); window.setTimeout(() => setFlash(null), 150) }
         else if (f.kind === 'toast') { setToast({ text: f.text, cls: f.cls, id }); window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 1700) }
         else if (f.kind === 'jackpot') { setJackpot({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setJackpot((t) => (t?.id === id ? null : t)), 2400) }
         else if (f.kind === 'cutin') { setCutin({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setCutin((t) => (t?.id === id ? null : t)), 1450) }
         else if (f.kind === 'vacuum') { setVacuum({ coins: f.coins, gems: f.gems, id }); window.setTimeout(() => setVacuum((t) => (t?.id === id ? null : t)), 1500) }
-        else if (f.kind === 'resultDice') { setResult({ pips: f.pips, triple: f.triple, label: f.label, cls: f.cls, id }); window.setTimeout(() => setResult((t) => (t?.id === id ? null : t)), 1800) }
+        else if (f.kind === 'resultDice') { setResult({ pips: f.pips, triple: !settingsStore.get().flashes && f.triple === 1 ? null : f.triple, label: f.label, cls: f.cls, id }); window.setTimeout(() => setResult((t) => (t?.id === id ? null : t)), 1800) }
       }
       if (fl.length) {
         setFloats((p) => [...p, ...fl])
@@ -65,6 +74,7 @@ export default function App() {
 
   /** Clone → mutate → commit. Runs outside React's updater so RNG and sounds fire exactly once. */
   const update = useCallback((fn: (d: GameState, fx: Fx[]) => void) => {
+    hideTip()
     const d = structuredClone(current)
     const fx: Fx[] = []
     fn(d, fx)
@@ -122,13 +132,12 @@ export default function App() {
     setMetaFade(0)
   }
 
-  const toggleMute = () => { sfx.muted = !sfx.muted; setMuted(sfx.muted) }
   const juice: Juice = { floats, flash, shake, freeze, toast, jackpot, cutin, vacuum, result }
   const modal = g.phase === 'ending' ? null
     : g.openContainer ? 'loot'
-    : g.perkChoices && !g.combat ? 'perk'
+    : g.perkChoices && !g.combat ? 'blessing'
     : (g.rollOff || g.dungeon?.routes) && !g.combat ? 'route'
-    : g.merchant && !g.combat ? 'merchant' : null
+    : g.merchant && !g.combat && (g.phase !== 'hub' || g.merchant.town) ? 'merchant' : null
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-100">
@@ -142,15 +151,13 @@ export default function App() {
               <span className="hidden text-xs text-slate-500 lg:inline">{ERA_MAP[CURRENT_ERA].icon} {ERA_MAP[CURRENT_ERA].name} · seed {SEED.toString(16)}</span>
             </div>
             <div className="flex gap-2 text-sm">
-              <button onClick={toggleMute} className="rounded bg-slate-800 px-2 py-1 hover:bg-slate-700">{muted ? '🔇' : '🔊'}</button>
-              <button onClick={() => setShowComp(true)} className="rounded bg-indigo-800 px-3 py-1 hover:bg-indigo-700">📖 Compendium</button>
               <button onClick={reincarnate} className={`rounded px-3 py-1 ${confirmReroll ? 'bg-red-600' : 'bg-rose-900 hover:bg-rose-800'}`}>
                 {confirmReroll ? `Confirm reroll #${rerolls + 1}?${rerolls + 1 >= 3 ? ' (curse!)' : ''}` : '♻️ Reincarnate'}
               </button>
             </div>
           </header>
           <Stage g={g} dv={dv} act={act} j={juice} />
-          <section className="h-[38%] min-h-[250px] overflow-y-auto border-t border-slate-800 bg-slate-900/80 p-3">
+          <section className="h-[36%] min-h-[250px] overflow-y-auto border-t border-slate-800 bg-slate-900/80 p-3 pr-14">
             <BottomPanel g={g} dv={dv} act={act} metaReady={metaReady} onLetMeGo={letMeGo} />
           </section>
         </main>
@@ -162,10 +169,14 @@ export default function App() {
           onTake={act.lootTake} onTakeAll={act.lootTakeAll} onEquip={act.lootEquip} onUse={act.lootUse} onScrap={act.lootScrap}
           onStash={act.lootStash} onSynth={act.lootSynth} onRevealed={act.lootRevealed} onClose={act.closeLoot} />
       )}
-      {modal === 'perk' && <PerkModal g={g} act={act} />}
+      {modal === 'blessing' && <BlessingModal g={g} act={act} />}
       {modal === 'route' && <RouteModal g={g} act={act} />}
       {modal === 'merchant' && <MerchantModal g={g} act={act} />}
-      {showComp && <Compendium onClose={() => setShowComp(false)} />}
+      <BookmarkTabs onOpen={setTab} />
+      {tab === 'compendium' && <Compendium onClose={() => setTab(null)} />}
+      {tab === 'dice' && <DiceSkinsModal onClose={() => setTab(null)} />}
+      {tab === 'settings' && <SettingsModal onClose={() => setTab(null)} />}
+      <TooltipLayer g={g} />
       {g.phase === 'ending' && g.ending && <EndingScreen g={g} act={act} onNewLife={newLife} />}
       {metaFade > 0 && <MetaSequence done={metaFade === 2} onFinish={finishMeta} />}
     </div>

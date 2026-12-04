@@ -164,7 +164,7 @@ const ITEM_LIST: I[] = [
   // Relics (3 relic slots)
   { id: 'pebble', name: 'Lucky Pebble', category: 'relic', rarity: 'common', icon: '🪨', desc: 'LUK +1.', bonus: { LUK: 1 }, relic: 'luck' },
   { id: 'coin', name: 'Two-Headed Coin', category: 'relic', rarity: 'rare', icon: '🪙', desc: 'LUK +2.', bonus: { LUK: 2 }, relic: 'luck', diceAura: 'gold' },
-  { id: 'fourthdie', name: 'The Fourth Die', category: 'relic', rarity: 'epic', icon: '🎲', desc: 'Roll +1 die (exploration and combat).', relic: 'extraDie', diceAura: 'psychic' },
+  { id: 'fourthdie', name: 'The Fourth Die', category: 'relic', rarity: 'legendary', icon: '🎲', desc: 'Roll +1 die (exploration and combat).', relic: 'extraDie', diceAura: 'psychic' },
   { id: 'fang', name: 'Vampire Fang', category: 'relic', rarity: 'epic', icon: '🦷', desc: 'Heal 15% of damage dealt.', relic: 'lifesteal' },
   { id: 'charm', name: 'Combo Charm', category: 'relic', rarity: 'unique', icon: '📿', desc: 'Every combo chain multiplier +1 step.', relic: 'comboBoost' },
   { id: 'barrier', name: 'Psi Barrier Core', category: 'relic', rarity: 'unique', icon: '🔰', desc: 'Start each fight with a barrier.', relic: 'shield' },
@@ -176,9 +176,9 @@ const ITEM_LIST: I[] = [
   { id: 'bandage', name: 'Bandage', category: 'consumable', rarity: 'common', icon: '🩹', desc: 'Restores 30 HP. Treats injuries.', heal: 30 },
   { id: 'medkit', name: 'Medkit', category: 'consumable', rarity: 'rare', icon: '💊', desc: 'Restores 70 HP.', heal: 70 },
   { id: 'psitonic', name: 'Psi Tonic', category: 'consumable', rarity: 'epic', icon: '🧃', desc: 'Restores 40 MP and 60 HP.', heal: 60, mp: 40 },
-  { id: 'stim', name: 'Combat Stim', category: 'consumable', rarity: 'unique', icon: '💉', desc: 'Restores 150 HP and 30 MP.', heal: 150, mp: 30 },
-  { id: 'panacea', name: 'Panacea', category: 'consumable', rarity: 'legendary', icon: '🧪', desc: 'Full heal. Cleanses curses.', heal: 9999, cleanse: true },
-  { id: 'phoenix', name: 'Phoenix Serum', category: 'consumable', rarity: 'mythic', icon: '🐦‍🔥', desc: 'Full heal, cleanse, +1 tier to every stat.', heal: 9999, cleanse: true },
+  { id: 'stim', name: 'Combat Stim', category: 'consumable', rarity: 'unique', icon: '💉', desc: 'Restores 150 HP, 30 MP and +1 dungeon reroll.', heal: 150, mp: 30, rerolls: 1 },
+  { id: 'panacea', name: 'Panacea', category: 'consumable', rarity: 'legendary', icon: '🧪', desc: 'Full heal, cleanses every curse (even deep ones), restores all rerolls.', heal: 9999, cleanse: true, rerolls: 99 },
+  { id: 'phoenix', name: 'Phoenix Serum', category: 'consumable', rarity: 'mythic', icon: '🐦‍🔥', desc: 'Full heal, cleanses every curse, restores all rerolls, +1 tier to every stat.', heal: 9999, cleanse: true, rerolls: 99 },
   // Fish (Compendium)
   { id: 'carp', name: 'Sewer Carp', category: 'consumable', subtype: 'fish', rarity: 'common', icon: '🐟', desc: 'Edible. Probably.', heal: 15 },
   { id: 'catfish', name: 'Han River Catfish', category: 'consumable', subtype: 'fish', rarity: 'common', icon: '🐟', desc: 'A local legend.', heal: 20 },
@@ -205,8 +205,8 @@ export const FISH = ITEMS.filter((i) => i.subtype === 'fish')
 export const DISHES = ITEMS.filter((i) => i.subtype === 'dish')
 export const RELICS = ITEMS.filter((i) => i.category === 'relic')
 
-/** Merchant prices by rarity (sell); buying costs ×2.5. */
-export const SELL_PRICE = { common: 5, rare: 12, epic: 25, unique: 50, legendary: 120, mythic: 300 } as const
+/** Merchant base prices by rarity. Haggling sets ×0.8 / ×1.0 / ×1.2; selling pays ×0.3; scrapping pays ×0.2. */
+export const BASE_PRICE = { common: 12, rare: 30, epic: 60, unique: 125, legendary: 300, mythic: 750 } as const
 
 // ─── Enemies ───────────────────────────────────────────────────────────────────
 
@@ -313,7 +313,7 @@ export const ROUTES: Route[] = [
   { id: 'vents', name: 'Maintenance Vents', icon: '🧱', desc: 'Sneaky. More scouting, more traps.', danger: 0 },
 ]
 
-// ─── Perks (offered every 5 turns) ─────────────────────────────────────────────
+// ─── Blessings (rare: 0.5% per room, Mythic odds) ─────────────────────────────────────────────
 
 export const PERKS: Perk[] = [
   { id: 'ironSkin', name: 'Iron Skin', icon: '🪨', desc: 'DEF +25%.' },
@@ -325,8 +325,8 @@ export const PERKS: Perk[] = [
   { id: 'secondWind', name: 'Second Wind', icon: '🌬️', desc: 'Heal 8% HP every turn.' },
   { id: 'elementalist', name: 'Elementalist', icon: '🌈', desc: 'Elemental reactions ×3 (not ×2).' },
   { id: 'sharpEyes', name: 'Sharp Eyes', icon: '🎯', desc: 'Combat [Miss] faces become [Attack].' },
-  { id: 'gambler', name: 'Gambler', icon: '🎲', desc: '+1 combat reroll per turn.' },
-  { id: 'haggler', name: 'Haggler', icon: '💬', desc: 'Merchant prices −30%.' },
+  { id: 'gambler', name: 'Gambler', icon: '🎲', desc: '+1 dice reroll per expedition.' },
+  { id: 'haggler', name: 'Haggler', icon: '💬', desc: 'Merchant prices −30% on top of haggling.' },
   { id: 'vampire', name: 'Vampire', icon: '🧛', desc: 'Heal 10% of damage dealt.' },
 ]
 
@@ -340,7 +340,7 @@ export const CARDS: EncounterCard[] = [
   { id: 'elite', symbol: 'combat', rarity: 'rare', title: 'Elite Bounty', icon: '💰', text: 'A dangerous foe with a fat reward.', stat: 'STR', dc: 14, effects: { critSuccess: [{ t: 'combat', elite: true }, { t: 'item', rarity: 'unique' }], success: [{ t: 'combat', elite: true }, { t: 'coins', v: 30 }], normal: [{ t: 'combat', elite: true }], fail: [{ t: 'hp', v: -15 }, { t: 'combat', elite: true }] } },
   { id: 'arena', symbol: 'combat', rarity: 'epic', title: 'Underground Psychic Arena', icon: '🏟️', text: 'Win and your power awakens.', stat: 'INT', dc: 15, effects: { critSuccess: [{ t: 'combat', elite: true }, { t: 'statUp', stat: 'random' }, { t: 'statUp', stat: 'random' }], success: [{ t: 'combat', elite: true }, { t: 'statUp', stat: 'random' }], normal: [{ t: 'combat', elite: true }], fail: [{ t: 'injury' }, { t: 'combat', elite: true }] } },
   // 🔍 Scout / Loot
-  { id: 'sweep', symbol: 'scout', rarity: 'common', title: 'Room Sweep', icon: '🔦', text: 'Methodically search every corner.', stat: 'INT', dc: 12, effects: { critSuccess: [{ t: 'reveal' }, { t: 'shards', v: 4 }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }], fail: [{ t: 'hp', v: -6 }] } },
+  { id: 'sweep', symbol: 'scout', rarity: 'common', title: 'Room Sweep', icon: '🔦', text: 'Methodically search every corner.', stat: 'INT', dc: 12, effects: { critSuccess: [{ t: 'reveal' }, { t: 'coins', v: 15 }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }], fail: [{ t: 'hp', v: -6 }] } },
   { id: 'vents', symbol: 'scout', rarity: 'common', title: 'Crawl the Vents', icon: '🕳️', text: 'Better view from above.', stat: 'AGI', dc: 13, effects: { critSuccess: [{ t: 'reveal' }, { t: 'spawn', container: 'rareSafe' }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }, { t: 'hp', v: -5 }], fail: [{ t: 'hp', v: -10 }] } },
   { id: 'corpse', symbol: 'scout', rarity: 'common', title: 'Search the Fallen', icon: '💀', text: 'Someone got here first. Their gear stayed.', stat: 'LUK', dc: 12, effects: { critSuccess: [{ t: 'spawn', container: 'uniqueCabinet' }], success: [{ t: 'spawn', container: 'bag' }, { t: 'reveal' }], normal: [{ t: 'spawn', container: 'clothes' }], fail: [{ t: 'curse', stat: 'LUK' }] } },
   { id: 'glowstone', symbol: 'scout', rarity: 'rare', title: 'Glowing Stone on the Roadside', icon: '💠', text: 'It pulses with psychic light.', stat: 'LUK', dc: 13, effects: { critSuccess: [{ t: 'item', rarity: 'legendary', category: 'relic' }], success: [{ t: 'item', rarity: 'epic', category: 'relic' }], normal: [{ t: 'xp', stat: 'INT', v: 40 }], fail: [{ t: 'curse', stat: 'random' }] } },
@@ -358,7 +358,7 @@ export const CARDS: EncounterCard[] = [
   { id: 'fishing', symbol: 'fortune', rarity: 'common', title: 'Fishing Spot', icon: '🎣', text: 'Murky water, but something moves.', stat: 'LUK', dc: 11, effects: { critSuccess: [{ t: 'fish' }, { t: 'fish' }, { t: 'fish' }], success: [{ t: 'fish' }, { t: 'fish' }], normal: [{ t: 'fish' }], fail: [{ t: 'hp', v: -5 }] } },
   { id: 'wallet', symbol: 'fortune', rarity: 'common', title: 'Dropped Wallet', icon: '👛', text: 'Finders keepers?', stat: 'LUK', dc: 10, effects: { critSuccess: [{ t: 'coins', v: 60 }], success: [{ t: 'coins', v: 30 }], normal: [{ t: 'coins', v: 12 }], fail: [{ t: 'combat' }] } },
   { id: 'stranger', symbol: 'fortune', rarity: 'common', title: 'Stranger in Need', icon: '🤝', text: 'A cornered survivor waves at you.', stat: 'LUK', dc: 11, effects: { critSuccess: [{ t: 'recruit', homage: true }], success: [{ t: 'recruit' }], normal: [{ t: 'coins', v: 8 }], fail: [{ t: 'hp', v: -8 }] } },
-  { id: 'workshop', symbol: 'fortune', rarity: 'rare', title: 'Abandoned Workshop', icon: '⚒️', text: 'A psychic crafting bench still hums. You learn to SYNTHESIZE.', stat: 'INT', dc: 9, requires: 'synthesisLocked', effects: { critSuccess: [{ t: 'unlockSynthesis' }, { t: 'shards', v: 10 }], success: [{ t: 'unlockSynthesis' }], normal: [{ t: 'unlockSynthesis' }], fail: [{ t: 'unlockSynthesis' }, { t: 'hp', v: -5 }] } },
+  { id: 'workshop', symbol: 'fortune', rarity: 'rare', title: 'Abandoned Workshop', icon: '⚒️', text: 'A psychic crafting bench still hums. You learn to SYNTHESIZE.', stat: 'INT', dc: 9, requires: 'synthesisLocked', effects: { critSuccess: [{ t: 'unlockSynthesis' }, { t: 'coins', v: 30 }], success: [{ t: 'unlockSynthesis' }], normal: [{ t: 'unlockSynthesis' }], fail: [{ t: 'unlockSynthesis' }, { t: 'hp', v: -5 }] } },
   { id: 'stray', symbol: 'fortune', rarity: 'rare', title: 'Stray Shiba', icon: '🐕', text: 'A scruffy dog follows you, tail wagging.', stat: 'LUK', dc: 8, requires: 'noPet', effects: { critSuccess: [{ t: 'pet' }, { t: 'item' }], success: [{ t: 'pet' }], normal: [{ t: 'pet' }], fail: [{ t: 'pet' }] } },
   { id: 'legend', symbol: 'fortune', rarity: 'rare', title: 'Echoes of a Past Life', icon: '🕯️', text: 'Someone here remembers a hero who looked like you…', stat: 'LUK', dc: 10, requires: 'legacy', effects: { critSuccess: [{ t: 'legacy' }, { t: 'legacy' }], success: [{ t: 'legacy' }], normal: [{ t: 'legacy' }], fail: [{ t: 'xp', stat: 'LUK', v: 20 }] } },
   { id: 'lottery', symbol: 'fortune', rarity: 'epic', title: 'Psychic Lottery', icon: '🎰', text: 'Bet on your gut.', stat: 'LUK', dc: 15, effects: { critSuccess: [{ t: 'item', rarity: 'mythic' }], success: [{ t: 'item', rarity: 'legendary' }], normal: [{ t: 'coins', v: 20 }], fail: [{ t: 'coins', v: -30 }] } },

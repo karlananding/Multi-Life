@@ -1,6 +1,6 @@
 import type {
   Badge, CombatEnemy, CombatState, CompanionState, ContainerInstance, ContainerKind, DropTableId, DungeonRun, Element,
-  GameState, Hero, ItemDef, ItemInstance, Palette, PerkId, Rarity, RelicEffect, RoomObject, Slots, SpriteDef, StatBlock, StatKey,
+  EquipSlot, GameState, Hero, ItemDef, ItemInstance, Palette, PerkId, Rarity, RelicEffect, RoomObject, Slots, SpriteDef, StatBlock, StatKey,
 } from '../types/game'
 import {
   ELEMENTS, RARITIES, clampTier, effectivePower, gradeOf, luckMultiplier, makeItem, rarityIndex, rng, rollItemOfRarity,
@@ -41,6 +41,13 @@ export const firstFree = (s: Slots) => s.findIndex((x) => !x)
 export const log = (d: GameState, msg: string) => { d.log.push(msg) }
 export const hasPerk = (d: GameState, p: PerkId) => d.perks.includes(p)
 export const POCKET = 4
+/** Rooms per expedition (then the guardian). */
+export const DUNGEON_TURNS = 7
+/** Dice rerolls per expedition (exploration push + combat rerolls share this pool). */
+export const REROLLS_PER_DUNGEON = 3
+/** Blessings appear like Mythic loot: 0.5% per room before LUK. */
+export const BLESSING_CHANCE = 0.005
+export const TEMP_CURSE_TURNS = 3
 export const PARTY_MAX = 5
 /** Containers never drop compendium-only fish/dishes (those come from fishing and cooking). */
 export const CONTAINER_POOL = LOOT_POOL.filter((i) => !i.subtype)
@@ -116,9 +123,11 @@ export const BIRTH_ODDS: Record<Rarity, number> = { common: 48, rare: 26, epic: 
 const BIRTH_TIERS: Record<Rarity, [number, number]> = {
   common: [2, 6], rare: [3, 8], epic: [4, 9], unique: [5, 10], legendary: [6, 11], mythic: [8, 12],
 }
-export const curseBadge = (k: StatKey): Badge => ({ id: `curse_${k}`, name: `Cursed ${k} ×0.5`, desc: `${k} works at half power until a Blessing cleanses it.`, kind: 'curse' })
+export const curseBadge = (k: StatKey, deep = true): Badge => deep
+  ? { id: `curse_${k}`, name: `Deep Curse: ${k} ×0.5`, desc: `${k} works at half power. Never fades — only a Blessing encounter or a Legendary+ potion cleanses it.`, kind: 'curse', deep: true }
+  : { id: `curse_${k}`, name: `Curse: ${k} ×0.5`, desc: `${k} works at half power for ${TEMP_CURSE_TURNS} rooms or until you leave the dungeon.`, kind: 'curse', turns: TEMP_CURSE_TURNS }
 export const crackBadge = (lvl: number): Badge => ({
-  id: 'cracked', name: `Cracked Fate ${'I'.repeat(lvl)}`, kind: 'curse',
+  id: 'cracked', name: `Cracked Fate ${'I'.repeat(lvl)}`, kind: 'curse', deep: true,
   desc: `Rerolled lives: cracks spread across your dice. Loot luck ×${[1, 0.75, 0.6, 0.45][lvl]}.`,
 })
 
@@ -173,9 +182,9 @@ function rollHero(rerolls: number): { hero: Hero; notes: string[] } {
 export function makeRun(id: string): DungeonRun {
   const dun = DUNGEON_MAP[id]
   return {
-    id, step: 0, maxSteps: dun.tutorial || dun.boss ? 0 : rng.int(10, 15), danger: 0, secretUnlocked: false, modifier: null, entryDice: null,
+    id, step: 0, maxSteps: dun.tutorial || dun.boss ? 0 : DUNGEON_TURNS, danger: 0, secretUnlocked: false, modifier: null, entryDice: null,
     room: [], dice: null, companionDie: null, swapUsed: false, pushUsed: false, synergy: null, cards: null, routes: null, lastResult: null,
-    lootBoost: false, stage: 'roll', mults: { xp: 1, coins: 1, combat: 1 }, route: null, opened: {}, nodesCleared: 0,
+    lootBoost: false, stage: 'roll', mults: { xp: 1, coins: 1, combat: 1 }, route: null, opened: {}, nodesCleared: 0, rerollsLeft: REROLLS_PER_DUNGEON,
   }
 }
 
@@ -203,7 +212,7 @@ export function createLife(): GameState {
     relics: [null, null, null], shards: 0, coins: legacy.liberator ? 40 : 0, party: [], partyCap: 3, pet: null, perks: [], runsLeft: 5,
     phase: 'tutorial', dungeon: run, combat: null, openContainer: null, lootQueue: [], leftBehind: [], merchant: null, perkChoices: null,
     rollOff: null, log, offerSeen: false, brainwashed: false, cleansedCurse: false, synthesisUnlocked: legacy.synthesisUnlocked,
-    pendingCombatBuff: false, ending: null, carry: null, lastDice: [1, 1, 1], rerolls, kills: [], bossDefeated: false,
+    pendingCombatBuff: false, ending: null, carry: null, lastDice: [1, 1, 1], rerolls, kills: [], bossDefeated: false, townVisited: false,
   }
   // Overflow from the starting kit goes to the zero-loss Left Behind list
   if (start.length > POCKET) g.leftBehind.push(holdingContainer(start.slice(POCKET), 'Starting Kit'))
@@ -267,9 +276,9 @@ export function genRoom(d: GameState): RoomObject[] {
   if (rng.chance(MYTHIC_BOX_CHANCE)) templates.push({ kind: 'mythicBox', label: 'Mythic Box', icon: '🎁' })
   const objs: RoomObject[] = templates.map((t, i) => ({
     id: uid('o'), label: t.label, icon: t.icon, kind: t.kind, lit: false, container: null,
-    x: Math.round(14 + (i * 72) / Math.max(1, templates.length - 1)), y: rng.int(30, 58),
+    x: Math.round(14 + (i * 72) / Math.max(1, templates.length - 1)), y: rng.int(38, 60),
   }))
-  if (run.secretUnlocked && run.step === 0) objs.push({ id: uid('o'), label: 'Secret Room Vault', icon: '🔐', kind: 'vault', lit: true, container: null, x: 50, y: 20 })
+  if (run.secretUnlocked && run.step === 0) objs.push({ id: uid('o'), label: 'Secret Room Vault', icon: '🔐', kind: 'vault', lit: true, container: null, x: 50, y: 32 })
   return objs
 }
 
@@ -277,10 +286,15 @@ export function addObject(d: GameState, kind: ContainerKind, lit: boolean, label
   const run = d.dungeon
   if (!run) return null
   const def = CONTAINERS[kind]
-  const used = run.room.map((o) => o.x)
-  let x = rng.int(12, 88)
-  for (let t = 0; t < 8 && used.some((u) => Math.abs(u - x) < 9); t++) x = rng.int(12, 88)
-  const o: RoomObject = { id: uid('o'), label: label ?? def.label, icon: def.icon, kind, lit, container: container ?? null, x, y: rng.int(28, 62) }
+  // Pick the free spot farthest from every other prop (≈px on a 1000×450 stage) so 96px sprites never overlap
+  const dist = (x: number, y: number) => Math.min(9999, ...run.room.map((o) => Math.hypot((o.x - x) * 10, (o.y - y) * 4.5)))
+  let x = 50, y = 50, best = -1
+  for (let t = 0; t < 24; t++) {
+    const cx = rng.int(10, 90), cy = rng.int(34, 64)
+    const dd = dist(cx, cy)
+    if (dd > best) { best = dd; x = cx; y = cy }
+  }
+  const o: RoomObject = { id: uid('o'), label: label ?? def.label, icon: def.icon, kind, lit, container: container ?? null, x, y }
   run.room.push(o)
   return o
 }
@@ -331,9 +345,25 @@ export function statUp(d: GameState, k: StatKey | 'random') {
 }
 
 /** A Blessing cleanses ONE ×0.5 curse (or the Cracked Fate); it never removes a ×2 mutation. */
+/** Deep curses lift only through a Blessing encounter or a Legendary+ potion. */
+export function cleanseDeep(d: GameState) {
+  const deep = d.hero.badges.filter((b) => b.kind === 'curse' && b.deep)
+  if (!deep.length) return false
+  for (const b of deep) {
+    const k = STAT_KEYS.find((s) => b.id === `curse_${s}`)
+    if (k) d.hero.stats[k].cursed = false
+    if (b.id === 'cracked') d.rerolls = Math.min(d.rerolls, 2)
+  }
+  d.hero.badges = d.hero.badges.filter((b) => !(b.kind === 'curse' && b.deep))
+  d.cleansedCurse = true
+  log(d, `✨ Deep curse${deep.length > 1 ? 's' : ''} cleansed: ${deep.map((b) => b.name).join(', ')}.`)
+  return true
+}
+
 export function bless(d: GameState, all = false) {
   let done = false
-  for (const k of STAT_KEYS) {
+  const order = [...STAT_KEYS].sort((a, b) => Number(!!d.hero.badges.find((x) => x.id === `curse_${b}`)?.deep) - Number(!!d.hero.badges.find((x) => x.id === `curse_${a}`)?.deep))
+  for (const k of order) {
     if (d.hero.stats[k].cursed && (all || !done)) {
       d.hero.stats[k].cursed = false
       d.hero.badges = d.hero.badges.filter((b) => b.id !== `curse_${k}`)
@@ -349,13 +379,39 @@ export function bless(d: GameState, all = false) {
   return done
 }
 
-export function curse(d: GameState, k: StatKey | 'random') {
-  const key = k === 'random' ? rng.pick(STAT_KEYS.filter((s) => !d.hero.stats[s].cursed).length ? STAT_KEYS.filter((s) => !d.hero.stats[s].cursed) : STAT_KEYS) : k
-  if (d.hero.stats[key].cursed) return key
+/** Temporary curses fade after a few rooms or on leaving the dungeon; deep curses never fade on their own. */
+export function curse(d: GameState, k: StatKey | 'random', deep = false) {
+  const free = STAT_KEYS.filter((s) => !d.hero.stats[s].cursed)
+  const key = k === 'random' ? rng.pick(free.length ? free : STAT_KEYS) : k
+  const existing = d.hero.badges.find((b) => b.id === `curse_${key}`)
+  if (d.hero.stats[key].cursed) {
+    // A deep curse can overwrite a temporary one
+    if (deep && existing && !existing.deep) { Object.assign(existing, curseBadge(key, true)); delete existing.turns; log(d, `☠️ The curse on ${key} sinks deep.`) }
+    return key
+  }
   d.hero.stats[key].cursed = true
-  d.hero.badges.push(curseBadge(key))
-  log(d, `☠️ ${key} has been cursed (×0.5)!`)
+  d.hero.badges.push(curseBadge(key, deep))
+  log(d, deep ? `☠️ DEEP CURSE: ${key} ×0.5 until a Blessing or Legendary+ potion cleanses it!` : `☠️ ${key} cursed (×0.5) for ${TEMP_CURSE_TURNS} rooms.`)
   return key
+}
+
+/** Count down temporary curses (call once per room). */
+export function tickCurses(d: GameState) {
+  for (const b of [...d.hero.badges]) {
+    if (b.kind !== 'curse' || b.deep || b.turns === undefined) continue
+    b.turns -= 1
+    if (b.turns <= 0) liftTempCurse(d, b)
+  }
+}
+/** Leaving a dungeon lifts every temporary curse. */
+export function clearTempCurses(d: GameState) {
+  d.hero.badges.filter((b) => b.kind === 'curse' && !b.deep && b.turns !== undefined).forEach((b) => liftTempCurse(d, b))
+}
+function liftTempCurse(d: GameState, b: Badge) {
+  const k = b.id.replace('curse_', '') as StatKey
+  if (STAT_KEYS.includes(k)) d.hero.stats[k].cursed = false
+  d.hero.badges = d.hero.badges.filter((x) => x !== b)
+  log(d, `🌤️ The temporary curse on ${k} fades.`)
 }
 
 const INJURIES = [
@@ -385,6 +441,12 @@ export function applyConsumable(d: GameState, def: ItemDef) {
   if (def.mp) d.hero.mp = Math.min(dv.maxMp, d.hero.mp + def.mp)
   if (def.id === 'bandage' || def.id === 'medkit' || def.id === 'samgye') healInjuries(d)
   if (def.cleanse) bless(d, true)
+  if (rarityIndex(def.rarity) >= rarityIndex('legendary')) cleanseDeep(d)
+  if (def.rerolls && d.dungeon) {
+    const cap = REROLLS_PER_DUNGEON + (d.perks.includes('gambler') ? 1 : 0)
+    d.dungeon.rerollsLeft = def.rerolls >= 99 ? cap : Math.min(cap, d.dungeon.rerollsLeft + def.rerolls)
+    log(d, `🎲 Rerolls restored: ${d.dungeon.rerollsLeft}/${cap}.`)
+  }
   if (def.id === 'phoenix') STAT_KEYS.forEach((k) => { d.hero.stats[k].tier = clampTier(d.hero.stats[k].tier + 1) })
   log(d, `${def.icon} Used ${def.name}.`)
   sfx.success()
@@ -412,7 +474,7 @@ export function recruit(d: GameState, homage = false, forced?: CompanionState) {
   else if (homage || rng.chance(0.08)) {
     const pool = HOMAGE_HEROES.filter((c) => !d.party.some((p) => p.defId === c.id))
     const c = rng.pick(pool.length ? pool : HOMAGE_HEROES)
-    m = { defId: c.id, name: c.name, title: c.title, hp: c.hp, maxHp: c.hp, atk: c.atk, element: c.element, trait: c.trait, sprite: c.sprite, pouch: [null, null, null], homage: true }
+    m = { defId: c.id, name: c.name, title: c.title, hp: c.hp, maxHp: c.hp, atk: c.atk, element: c.element, trait: c.trait, sprite: c.sprite, pouch: [null, null, null], homage: true, rarity: 'legendary', gear: {} }
     log(d, `🌟 A legend joins: ${c.name}, ${c.title}!`)
   } else {
     const r = rng.weighted(RARITIES, (x) => BIRTH_ODDS[x])
@@ -421,7 +483,7 @@ export function recruit(d: GameState, homage = false, forced?: CompanionState) {
     const hp = Math.round(rng.int(60, 110) * p)
     m = {
       defId: uid('r'), name: name ?? 'Survivor', title: `${r[0].toUpperCase()}${r.slice(1)} recruit`, hp, maxHp: hp, atk: Math.round(rng.int(10, 18) * p),
-      element: rng.pick(ELEMENTS), trait: rng.pick(TRAITS), homage: false, pouch: [null, null],
+      element: rng.pick(ELEMENTS), trait: rng.pick(TRAITS), homage: false, pouch: [null, null], rarity: r, gear: {},
       sprite: { base: 'humanoid', sheet: rng.pick(RECRUIT_SHEETS), palette: { ...rng.pick(HERO_PALETTES), b: rng.pick(['#0ea5e9', '#16a34a', '#ca8a04', '#9333ea']) } },
     }
     log(d, `🤝 ${m.name} (${m.title}, ${TRAIT_META[m.trait].icon} ${m.trait}) joins the party!`)
@@ -434,13 +496,27 @@ export function recruit(d: GameState, homage = false, forced?: CompanionState) {
 export function descendantOf(name: string): CompanionState {
   return {
     defId: uid('desc'), name: `${name}'s Descendant`, title: 'Bearer of an old resolve', hp: 140, maxHp: 140, atk: 24, element: rng.pick(ELEMENTS),
-    trait: 'steady', homage: false, pouch: [null, null, null], sprite: { base: 'humanoid', sheet: DESCENDANT_SHEET, palette: { ...HERO_PALETTES[0], b: '#f59e0b' } },
+    trait: 'steady', homage: false, pouch: [null, null, null], rarity: 'unique', gear: {}, sprite: { base: 'humanoid', sheet: DESCENDANT_SHEET, palette: { ...HERO_PALETTES[0], b: '#f59e0b' } },
   }
+}
+
+/** Body slots a companion can use: Common/Rare 1 · Epic 1 · Unique 2 · Legendary 3 · Mythic 4 (one item per slot type). */
+export const COMPANION_SLOT_COUNT: Record<Rarity, number> = { common: 1, rare: 1, epic: 1, unique: 2, legendary: 3, mythic: 4 }
+export const COMPANION_SLOT_ORDER: EquipSlot[] = ['weapon', 'armor', 'helmet', 'accessory']
+export const unlockedSlots = (m: CompanionState) => COMPANION_SLOT_ORDER.slice(0, COMPANION_SLOT_COUNT[m.rarity ?? 'common'])
+
+/** Companion combat numbers including their gear. */
+export function companionStats(m: CompanionState) {
+  const g = (m.gear ?? {}) as Partial<Record<EquipSlot, ItemInstance | null>>
+  const defs = Object.values(g).map((i) => defOf(i ?? null)).filter((x): x is ItemDef => !!x)
+  const atk = m.atk + defs.reduce((s, x) => s + (x.atk ?? 0) + 3 * ((x.bonus?.STR ?? 0) + (x.bonus?.INT ?? 0)), 0)
+  const armor = defs.reduce((s, x) => s + (x.def ?? 0) + 2 * (x.bonus?.VIT ?? 0), 0)
+  return { atk, armor, maxHp: m.maxHp + armor * 4, element: (defOf(g.weapon ?? null)?.element ?? m.element) as Element }
 }
 
 export function companionFalls(d: GameState, m: CompanionState) {
   log(d, `💔 ${m.name} has fallen.`)
-  const gear = m.pouch.filter((p): p is ItemInstance => !!p).map((p) => p.defId)
+  const gear = [...m.pouch, ...Object.values(m.gear ?? {})].filter((p): p is ItemInstance => !!p).map((p) => p.defId)
   editLegacy((l) => { l.lostCompanionGear.push(...gear) })
   if (gear.length) log(d, `Their gear (${gear.map((g) => ITEM_MAP[g].icon).join(' ')}) is lost… a future life may find it.`)
   d.party = d.party.filter((p) => p !== m)

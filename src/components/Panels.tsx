@@ -7,6 +7,9 @@ import { CURRENT_ERA, ERAS } from '../data/eras'
 import { FACE_META, OUTCOME_COLOR, OUTCOME_LABEL, SYMBOL_META, adjustedTable, RARITIES } from '../utils/engine'
 import { CARD_RARITY_STYLE, RARITY_STYLE, pct } from '../utils/ui'
 import { BigBtn, Btn, Panel } from './common'
+import PixelDie from './PixelDie'
+
+const FACE_RING = { attack: 'ring-red-400', defend: 'ring-sky-400', skill: 'ring-violet-400', crit: 'ring-amber-300', element: 'ring-emerald-400', miss: 'ring-slate-600' } as const
 
 interface Props { g: GameState; dv: Derived; act: Bound; metaReady: boolean; onLetMeGo: () => void }
 
@@ -26,8 +29,8 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
 
   if (g.phase === 'tutorial') return (
     <Panel title="Tutorial — Your Bedroom">
-      <p className="text-base text-slate-300">Click the glowing <b className="text-cyan-300">Desk</b>, <b className="text-cyan-300">Closet</b> and <b className="text-cyan-300">Bed</b> to practise grid looting — rarer items take longer to reveal. Use <b>⚡ Equip Now</b> on the Backpack to grow from 4 pocket slots to 8, then equip the bat and cap: your 5 humanoid slots are Helmet, Weapon, Accessory, Bag and Armor, plus 3 relic slots. Right-click consumables to use them.</p>
-      <p className="mt-1 text-sm text-slate-400">In dungeons you roll 3 hybrid dice: matching <b>symbols</b> trigger a synergy (Stage 1), then you pick one of 3 cards and the <b>pips</b> resolve it (Stage 2). Combat uses its own dice.</p>
+      <p className="text-base text-slate-300">Click the glowing <b className="text-cyan-300">Desk</b>, <b className="text-cyan-300">Closet</b> and <b className="text-cyan-300">Bed</b> to practise grid looting — rarer items take longer to reveal. Use <b>⚡ Equip Now</b> on the Backpack to grow from 4 pocket slots to 8, then equip the bat and cap: your 5 humanoid slots are Helmet, Weapon, Accessory, Bag and Armor, plus 3 relic slots. Hover any item for its full tooltip. <b>Double-click</b> to equip, <b>drag</b> items to reorder, equip, unequip or drop them onto a matching copy to synthesize. Right-click consumables to use them.</p>
+      <p className="mt-1 text-sm text-slate-400">In dungeons you roll 3 hybrid dice: matching <b>symbols</b> trigger a synergy (Stage 1), then you pick one of 3 cards and the <b>pips</b> resolve it (Stage 2). Combat uses its own dice. Each dungeon is <b>7 rooms</b> and you get <b>3 rerolls</b> per dungeon (only Unique+ potions restore them). Spend gold in town between dungeons or at wandering merchants.</p>
       <div className="mt-3 flex items-center gap-3">
         <BigBtn onClick={act.startExpeditions} cls="bg-cyan-600 hover:bg-cyan-500">Begin Expeditions →</BigBtn>
         <span className="text-sm text-slate-500">Anything you leave behind stays retrievable from the Left Behind list.</span>
@@ -39,7 +42,8 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
     const runsDone = 5 - g.runsLeft
     return (
       <Panel title={g.runsLeft > 0 ? `Choose an expedition (${g.runsLeft} of 5 left)` : 'All expeditions spent — the Fortress awaits'}>
-        <div className="mb-2 flex flex-wrap gap-2 text-xs">
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+          <button onClick={act.openTownMerchant} className="rounded-lg border-2 border-yellow-500 bg-yellow-950 px-3 py-1 text-sm font-bold text-yellow-200 hover:bg-yellow-900">🏪 Town Merchant{g.townVisited ? '' : ' — new stock'}</button>
           {[...ERAS].sort((a, b) => a.order - b.order).map((e) => (
             <span key={e.id} className={`rounded px-2 py-0.5 ${e.id === CURRENT_ERA ? 'bg-cyan-800 text-cyan-100' : 'bg-slate-800 text-slate-600'}`}>{e.id === CURRENT_ERA ? `${e.icon} ${e.name} · Boss: ${e.boss}` : '🔒 ???'}</span>
           ))}
@@ -77,7 +81,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
           <p>Roll 3D6 at the threshold — the total sets this dungeon's modifier. <b className="text-fuchsia-300">6-6-6</b> also opens a hidden Secret Room vault (Mythic 10%).</p>
           <div className="mt-1 flex flex-wrap gap-2 text-xs">{MODIFIERS.map((m) => <span key={m.mod.id} className={`rounded px-1.5 py-0.5 ${run.modifier?.id === m.mod.id ? 'bg-cyan-700' : 'bg-slate-800'}`}>{m.min}–{m.max}: {m.mod.icon} {m.mod.name}</span>)}</div>
           <OddsLine table={dungeon.highRisk ? 'highRarity' : 'standard'} luck={dv.luckMult} />
-          <div className="text-sm text-slate-500">{run.maxSteps} rooms, then the guardian. Early extraction unlocks after room 5.</div>
+          <div className="text-sm text-slate-500">{run.maxSteps} rooms, then the guardian. Early extraction unlocks after room 4. Rerolls this dungeon: {run.rerollsLeft}/3.</div>
         </div>
         <div className="flex shrink-0 flex-col gap-2">
           {!run.entryDice ? <BigBtn onClick={act.rollEntryDice} cls="bg-amber-600 hover:bg-amber-500">🎲 Roll Entry Dice</BigBtn>
@@ -91,7 +95,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
   if (g.phase === 'explore' && run && dungeon) {
     const atExit = run.step >= run.maxSteps
     const r = run.lastResult
-    const canExtract = run.nodesCleared >= 5 && !atExit
+    const canExtract = run.nodesCleared >= 4 && !atExit
     return (
       <div className="flex h-full gap-3">
         <div className="flex w-64 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-center">
@@ -105,11 +109,12 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
               <div className="text-xs uppercase text-slate-500">Room {run.step + 1}/{run.maxSteps}</div>
               <BigBtn onClick={act.rollNodeDice} cls="w-full bg-amber-600 hover:bg-amber-500 text-lg">🎲 Roll {dv.diceCount} Dice</BigBtn>
               <div className="text-xs text-slate-400">6 symbols ⚔️🔍🏋️🍀💤💀 + pips 1–6{run.companionDie === null && g.party.length ? ' · companion die included' : ''}</div>
+              <div className={`text-xs font-bold ${run.rerollsLeft ? 'text-amber-300' : 'text-red-400'}`}>🎲 Rerolls {run.rerollsLeft}/3</div>
             </>
           ) : r ? (
             <>
               <div className="text-sm text-slate-400">{r.card.icon} {r.card.title}</div>
-              <div className="flex gap-1">{r.check.dice.map((v, i) => <div key={i} className="flex h-10 w-10 items-center justify-center rounded border-2 border-slate-500 bg-slate-100 text-xl font-black text-slate-900">{v}</div>)}</div>
+              <div className="flex gap-1">{r.check.dice.map((v, i) => <PixelDie key={i} value={v} size={64} rollKey={`${run.step}-${i}-${v}`} />)}</div>
               <div className="text-sm text-slate-400">{r.check.mod >= 0 ? '+' : '−'}{Math.abs(r.check.mod)} = <b>{r.check.total}</b> vs DC {r.check.dc}</div>
               <div className={`text-xl font-black ${OUTCOME_COLOR[r.check.tier]}`}>{OUTCOME_LABEL[r.check.tier]}{r.check.triple ? ` (${r.check.triple}${r.check.triple}${r.check.triple})` : ''}</div>
               <div className="max-h-16 overflow-y-auto text-xs text-slate-300">{r.lines.join(' · ') || 'Nothing happens.'}</div>
@@ -122,7 +127,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
             const st = CARD_RARITY_STYLE[c.rarity]
             return (
               <button key={`${run.step}-${c.id}-${i}`} onClick={() => act.chooseCard(i)}
-                className={`flex flex-1 animate-pop flex-col rounded-xl border-2 bg-gradient-to-b from-slate-800 to-slate-950 p-3 text-left transition hover:-translate-y-1 hover:border-cyan-300 ${st.border} ${st.glow}`}
+                className={`flex flex-1 animate-pop flex-col rounded-xl border-[3px] bg-gradient-to-b from-slate-800 to-slate-950 p-3 text-left transition hover:-translate-y-1 hover:border-cyan-300 ${st.border} ${st.glow}`}
                 style={{ animationDelay: `${i * 0.08}s` }}>
                 <div className="flex justify-between text-xs uppercase"><span className={SYMBOL_META[c.symbol].color}>{SYMBOL_META[c.symbol].icon} {SYMBOL_META[c.symbol].label}</span><span className={st.text}>{st.label}</span></div>
                 <div className="my-1 text-center text-5xl">{c.icon}</div>
@@ -133,7 +138,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
             )
           }) : run.stage === 'result' ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 p-3 text-center">
-              <div className="text-base text-slate-300">Loot the lit containers and corpses, then move on. Dark ❔ objects need a Scout success.</div>
+              <div className="text-base text-slate-300">Loot the lit containers and corpses, then move on. Dim objects blended into the dark need a Scout success to light up.</div>
               {!atExit && <BigBtn onClick={act.nextNode} cls="bg-cyan-600 hover:bg-cyan-500 text-lg">Next Room →</BigBtn>}
               <div className="text-xs text-slate-500">Unfinished containers move to Left Behind — nothing is lost.</div>
             </div>
@@ -161,16 +166,15 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
             {c.preemptiveCrit && <span className="text-amber-300">Bloodlust: first hit crits</span>}
             {c.awakened && <span className="font-bold text-amber-300">AWAKENED ×1.5</span>}
             {c.chain >= 2 && <span className="font-bold text-orange-300">Chain ×{c.chain}</span>}
-            <span>Click a die to hold it, then reroll ({c.rerollsLeft} left).</span>
+            <span>Click a die to hold it, then reroll — <b className={c.rerollsLeft ? 'text-amber-300' : 'text-red-400'}>Rerolls {c.rerollsLeft}/3</b> (shared dungeon pool).</span>
           </div>
           {boss && c.turn % 3 === 0 && <div className="animate-pulse rounded bg-red-900/70 px-2 py-1 text-base font-bold text-red-200">⚠️ ORBITAL DECREE this turn — Defend faces build block!</div>}
           <div className="flex items-center gap-3">
             {c.dice.map((die, i) => (
-              <button key={`${c.turn}-${i}-${die.face}`} onClick={() => act.toggleHold(i)}
-                className={`flex h-20 w-20 animate-dice-roll flex-col items-center justify-center rounded-xl border-4 bg-slate-100 text-slate-900 ${FACE_META[die.face].color} ${die.held ? '-translate-y-2 ring-4 ring-amber-300' : ''}`}>
-                <span className="text-3xl">{FACE_META[die.face].icon}</span>
-                <span className="text-xs font-bold">{die.held ? 'HELD' : FACE_META[die.face].label.split(' ')[0]}</span>
-              </button>
+              <div key={`${c.turn}-${i}-${die.face}`} className="flex flex-col items-center gap-1">
+                <PixelDie size={128} icon={FACE_META[die.face].icon} onClick={() => act.toggleHold(i)} held={die.held} ring={die.held ? 'rounded-2xl ring-4 ring-amber-300' : `rounded-2xl ring-2 ${FACE_RING[die.face]}`} rollKey={`${c.turn}-${i}-${die.face}`} />
+                <span className="text-xs font-bold text-slate-300">{FACE_META[die.face].label.split(' ')[0]}</span>
+              </div>
             ))}
             <div className="ml-2 flex flex-col gap-2">
               <BigBtn onClick={act.rerollCombat} disabled={c.rerollsLeft <= 0} cls="bg-slate-700 hover:bg-slate-600">🎲 Reroll unheld</BigBtn>
