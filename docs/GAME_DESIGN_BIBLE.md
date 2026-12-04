@@ -153,7 +153,7 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
    (⚔️ combat, 🔍 scout, 🏋️ train, 🍀 fortune, 💤 rest, 💀 misfortune) plus 1–6 pips. A companion die can be
    swapped in once.
 
-   Matching symbols (2 ≈ 41.6%, 3 ≈ 2.8%):
+   Matching symbols (weighted faces: 2 ≈ 43.4%, 3 ≈ 3.3%):
 
    | Symbol | ×2 | ×3 |
    | --- | --- | --- |
@@ -171,7 +171,10 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
    black-market rumors, rival scavengers, anomalies, mentors, vending machines, couriers, pawnshops, NPC dilemmas,
    safehouses, pirate radio, pickpockets, collapses, sinkholes…). Inside a symbol, stat-growth cards are diluted:
    weight ×0.5 × training-stat weight for Train cards, ×0.6 elsewhere (non-stat cards ×1). Stat-growth cards are
-   now ≈14% of all cards dealt. Card rarity (Common / Rare / Epic) still follows LUK. The best 3 pips resolve
+   now ≈12% of all cards dealt. Because a 🏋️ die always deals a Train card, the die faces themselves are
+   weighted (`SYMBOL_WEIGHT`): Combat 1 · Scout 1.2 · **Train 0.5** · Fortune 1.2 · Rest 0.9 · Misfortune 0.8
+   (normalised 17.9 / 21.4 / 8.9 / 21.4 / 16.1 / 14.3%), so a room offers a Train card ≈24% of the time
+   (uniform faces: 42%). Symbol synergy odds on 3 dice become 2-match ≈43.4%, 3-match ≈3.3%. Card rarity (Common / Rare / Epic) still follows LUK. The best 3 pips resolve
    the chosen card:
    - `mod = round(1.5·log2(stat power) + 0.5·log2(LUK power))`; `total = pips + mod` vs DC.
    - Outcomes: **6-6-6 = Critical Success** (rewards ×2) · **1-1-1 = Critical Fail** · total ≥ DC = Success ·

@@ -201,7 +201,11 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
               </button>
             )
           })}
-          {g.party.length === 0 && <div className="col-span-2 py-1 text-xs text-slate-500">No companions yet — rescue strangers to recruit them.</div>}
+          {Array.from({ length: Math.max(0, g.partyCap - g.party.length) }, (_, i) => (
+            <div key={`slot${i}`} className="flex min-w-0 flex-col items-center justify-center rounded border-2 border-dashed border-slate-700 px-0.5 py-0.5 text-center text-[10px] leading-tight text-slate-500" title="Empty companion slot — rescue strangers to recruit">
+              <span className="text-base leading-none">＋</span>Slot {g.party.length + i + 1}
+            </div>
+          ))}
           {g.pet && (
             <button onClick={() => setInspect('pet')} onDragOver={(e) => drag?.from === 'inv' && g.pet?.alive && !g.pet.carry && e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); const s = readDrag(e); endDrag(); if (s?.from === 'inv') act.giveTo(s.idx, 'pet') }}

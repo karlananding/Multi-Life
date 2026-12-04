@@ -94,7 +94,14 @@ export const SYMBOL_META: Record<ActionSymbol, { icon: string; label: string; co
   misfortune: { icon: '💀', label: 'Misfortune', color: 'text-fuchsia-300' },
 }
 
-export const rollHybrid = (source: HybridDie['source'], r: Rng = rng): HybridDie => ({ symbol: r.pick(SYMBOLS), pip: r.d6(), source })
+/**
+ * Face weights of the hybrid die's symbol. Training is rarer (under strict 1:1 dealing a 🏋️ die always deals a
+ * Train card, so the face itself must be rarer). Normalised: Combat 17.9% · Scout 21.4% · Train 8.9% ·
+ * Fortune 21.4% · Rest 16.1% · Misfortune 14.3%.
+ */
+export const SYMBOL_WEIGHT: Record<ActionSymbol, number> = { combat: 1, scout: 1.2, train: 0.5, fortune: 1.2, rest: 0.9, misfortune: 0.8 }
+export const rollSymbol = (r: Rng = rng): ActionSymbol => r.weighted(SYMBOLS, (s) => SYMBOL_WEIGHT[s])
+export const rollHybrid = (source: HybridDie['source'], r: Rng = rng): HybridDie => ({ symbol: rollSymbol(r), pip: r.d6(), source })
 export const roll3d6 = (r: Rng = rng) => [r.d6(), r.d6(), r.d6()]
 
 /** Entry roll; Cracked Fate makes a natural 666 slip half of the time. */
@@ -104,7 +111,7 @@ export function rollEntry(cracked: boolean, r: Rng = rng) {
   return d
 }
 
-/** Stage 1: TFT-style symbol duplicates (2 match ≈ 41.6%, 3 match ≈ 2.8% on 3 dice). */
+/** Stage 1: TFT-style symbol duplicates (weighted faces: 2 match ≈ 43.4%, 3 match ≈ 3.3% on 3 dice). */
 export function evaluateSymbols(dice: HybridDie[]): Synergy {
   const counts = new Map<ActionSymbol, number>()
   dice.forEach((d) => counts.set(d.symbol, (counts.get(d.symbol) ?? 0) + 1))
