@@ -2,21 +2,24 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
   Badge, CombatEnemy, CombatState, CompendiumData, ContainerInstance, ContainerKind, DropTableId,
   DungeonRun, Effect, Element, EncounterCard, EndingId, EquipSlot, GameState, Hero, ItemDef, ItemInstance,
-  LegacyData, OutcomeTier, Palette, Slots, SpriteDef, StatBlock, StatKey,
+  LegacyData, Palette, Slots, SpriteDef, StatBlock, StatKey,
 } from './types/game'
 import {
   OUTCOME_COLOR, OUTCOME_LABEL, ELEMENT_META, SEED, SYMBOL_META, adjustedTable, clampTier, comboMultiplier,
-  effectiveGrade, effectivePower, elementReaction, evaluateSynergy, gradeColor, gradeOf, luckMultiplier, makeItem,
-  planMerge, rarityIndex, rng, roll3d6, rollCheck, rollEntry, rollItemOfRarity, rollMerge, rollRarity, rollSymbols,
+  drawCards, effectiveGrade, effectivePower, elementReaction, gradeColor, gradeOf, luckMultiplier, makeItem,
+  planMerge, rarityIndex, rng, roll3d6, rollCheck, rollEntry, rollItemOfRarity, rollMerge, rollRarity,
   sfx, uid,
 } from './utils/engine'
 import {
   CARDS, COMPANIONS, CONTAINERS, DUNGEONS, DUNGEON_MAP, ENDING_META, ENEMIES, ENEMY_MAP, ERAS, HERO_NAMES,
-  HERO_PALETTES, ITEMS, ITEM_MAP, OVERLAY_DEFAULT, OVERLAY_GRIDS, PET_NAME, PET_SPRITE, SPRITE_GRIDS,
+  HERO_PALETTES, HERO_SHEETS, HUB_SCENE, DESCENDANT_SHEET, ITEMS, ITEM_MAP, OVERLAY_DEFAULT, OVERLAY_GRIDS, PET_NAME, PET_SPRITE, SPRITE_GRIDS,
 } from './data/modernData'
 import PixelSprite, { type SpriteLayer } from './components/PixelSprite'
+import SheetSprite from './components/SheetSprite'
+import Sparks from './components/Sparks'
+import { sceneUrl, useImage } from './utils/assets'
 import LootGridModal from './components/LootGridModal'
-import { RARITY_STYLE, itemStatLine, pct } from './utils/ui'
+import { RARITY_STYLE, itemStatLine, pct, rarityFrame } from './utils/ui'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Persistence
@@ -107,14 +110,14 @@ function rollHero(legacy: LegacyData, rerolls: number): Hero {
     stats[anc.bestStat].tier = clampTier(stats[anc.bestStat].tier + 1)
     badges.push({ id: 'ancestor', name: "Ancestor's Will", desc: `${anc.name}'s legacy: ${anc.bestStat} +1 tier.`, kind: 'blessing' })
   }
-  return { name: rng.pick(HERO_NAMES), stats, hp: 9999, mp: 9999, badges, palette: rng.pick(HERO_PALETTES) }
+  return { name: rng.pick(HERO_NAMES), stats, hp: 9999, mp: 9999, badges, palette: rng.pick(HERO_PALETTES), sheet: rng.pick(HERO_SHEETS) }
 }
 
 function makeRun(id: string): DungeonRun {
   const d = DUNGEON_MAP[id]
   return {
     id, step: 0, maxSteps: d.tutorial || d.boss ? 0 : 4, revealed: !!d.tutorial, secretUnlocked: false, entryDice: null,
-    containers: {}, looted: [], symbols: null, cards: null, synergy: null, lastResult: null, scoutBoost: false,
+    containers: {}, looted: [], cards: null, lastResult: null, scoutBoost: false,
   }
 }
 
@@ -132,7 +135,7 @@ function createLife(): GameState {
   const g: GameState = {
     hero, inventory, equipment: { weapon: null, armor: null, accessory: null, bag: null }, shards: 0, party: [],
     pet: { name: PET_NAME, hp: 12, maxHp: 12, alive: true, carry: null },
-    runsLeft: 5, phase: 'tutorial', dungeon: makeRun('bedroom'), combat: null, openContainer: null, log,
+    runsLeft: 5, phase: 'tutorial', dungeon: makeRun('bedroom'), combat: null, openContainer: null, lootQueue: [], log,
     offerSeen: false, cleansedCurse: false, pendingCombatBuff: false, ending: null, lastDice: [1, 1, 1],
   }
   const dv = derive(g)
@@ -171,14 +174,14 @@ function tableFor(d: GameState, kind: ContainerKind, secret = false): DropTableI
   return dun?.highRisk || kind === 'vault' ? 'highRisk' : 'standard'
 }
 
-function genContainer(d: GameState, id: string, kind: ContainerKind, table: DropTableId, fixed?: (string | null)[], label?: string): ContainerInstance {
+function genContainer(d: GameState, id: string, kind: ContainerKind, table: DropTableId, fixed?: (string | null)[], label?: string, fill = 0.62): ContainerInstance {
   const def = CONTAINERS[kind]
   const n = def.cols * def.rows
   const luck = Math.min(2.5, derive(d).luckMult * (d.dungeon?.scoutBoost ? 1.5 : 1))
   let slots: Slots
   if (fixed) slots = Array.from({ length: n }, (_, i) => (fixed[i] ? makeItem(fixed[i]!) : null))
   else {
-    slots = Array.from({ length: n }, () => (rng.chance(0.62) ? makeItem(rollItemOfRarity(ITEMS, rollRarity(table, luck)).id) : null))
+    slots = Array.from({ length: n }, () => (rng.chance(fill) ? makeItem(rollItemOfRarity(ITEMS, rollRarity(table, luck)).id) : null))
     if (!slots.some(Boolean)) slots[rng.int(0, n - 1)] = makeItem(rollItemOfRarity(ITEMS, rollRarity(table, luck)).id)
   }
   slots.forEach((s) => s && markSeen('items', s.defId))
@@ -244,7 +247,7 @@ function recruit(d: GameState) {
     const a = rng.pick(anc)
     const el = rng.pick<Element>(['fire', 'water', 'wind', 'lightning'])
     d.party.push({ defId: 'descendant', name: `${a.name}'s Descendant`, hp: 60, maxHp: 60, atk: 10, element: el, trait: 'lucky', pouch: [null, null],
-      sprite: { base: 'humanoid', palette: { ...HERO_PALETTES[0], b: '#f59e0b' } } })
+      sprite: { base: 'humanoid', sheet: DESCENDANT_SHEET, palette: { ...HERO_PALETTES[0], b: '#f59e0b' } } })
     log(d, `👪 A descendant of ${a.name} joins you, carrying their ancestor's resolve!`)
     return
   }
@@ -278,14 +281,19 @@ function addToBag(d: GameState, it: ItemInstance) {
 function spawnEnemy(defId: string, scale: number, prefix = ''): CombatEnemy {
   const e = ENEMY_MAP[defId]
   markSeen('enemies', e.id)
-  const hp = Math.round(e.hp * scale)
-  return { uid: uid('e'), defId, name: `${prefix}${e.name}`, hp, maxHp: hp, atk: Math.round(e.atk * (0.6 + scale * 0.4)), def: e.def, aura: null, stunned: 0, sprite: e.sprite, boss: !!e.boss }
+  // Harder baseline: +45% HP, +25% ATK, +30% DEF before per-run scaling.
+  const hp = Math.round(e.hp * 1.45 * scale)
+  return {
+    uid: uid('e'), defId, name: `${prefix}${e.name}`, hp, maxHp: hp, atk: Math.round(e.atk * 1.25 * (0.6 + scale * 0.4)),
+    def: Math.round(e.def * 1.3 * (0.8 + scale * 0.2)), aura: null, stunned: 0, sprite: e.sprite, boss: !!e.boss,
+    charging: false, guarding: false, enraged: false,
+  }
 }
 
 function buildCombat(d: GameState, kind: CombatState['kind'], elite = false): CombatState {
   const dun = DUNGEON_MAP[d.dungeon?.id ?? 'hospital']
   const runsDone = 5 - d.runsLeft
-  const scale = 1 + 0.12 * runsDone
+  const scale = 1 + 0.18 * runsDone + (dun.highRisk ? 0.15 : 0)
   let enemies: CombatEnemy[] = []
   if (kind === 'boss') {
     const legacy = loadLegacy()
@@ -293,8 +301,8 @@ function buildCombat(d: GameState, kind: CombatState['kind'], elite = false): Co
     const boss = spawnEnemy('dictator', 1)
     if (fallen) {
       boss.name = `Fallen ${fallen.name}, the New Dictator`
-      boss.maxHp = boss.hp = 480
-      boss.atk = 32
+      boss.maxHp = boss.hp = 700
+      boss.atk = 38
       boss.sprite = { ...boss.sprite, palette: { ...boss.sprite.palette, b: '#581c87', h: '#a855f7' } }
     }
     enemies = [boss, spawnEnemy('guard', 0.8)]
@@ -474,39 +482,20 @@ export default function App() {
     } else log(d, `Entry roll: ${dice.join('-')} (${dice[0] + dice[1] + dice[2]}).`)
   })
 
+  /** Present 3 Vampire Survivors-style cards immediately (no symbol dice). */
+  const dealCards = (d: GameState) => {
+    const run = d.dungeon
+    if (!run || run.step >= run.maxSteps) { if (run) run.cards = null; return }
+    run.cards = drawCards(CARDS.filter((c) => !c.dungeons || c.dungeons.includes(run.id)))
+  }
+
   const enterDungeon = () => update((d) => {
     d.phase = 'explore'
+    dealCards(d)
     log(d, `Entered ${DUNGEON_MAP[d.dungeon!.id].name}.`)
   })
 
-  const rollActions = () => update((d, fx) => {
-    const run = d.dungeon
-    if (!run) return
-    const symbols = rollSymbols()
-    const syn = evaluateSynergy(symbols)
-    const used = new Set<string>()
-    run.cards = symbols.map((s) => {
-      const pool = CARDS.filter((c) => c.symbol === s && (!c.dungeons || c.dungeons.includes(run.id)) && !used.has(c.id))
-      const c = rng.pick(pool.length ? pool : CARDS.filter((x) => x.symbol === s))
-      used.add(c.id)
-      return c
-    })
-    run.symbols = symbols
-    run.synergy = syn
-    run.lastResult = null
-    fx.push({ kind: 'dice' })
-    sfx.dice()
-    if (syn.count === 3) {
-      fx.push({ kind: 'toast', text: `TRIPLE ${SYMBOL_META[syn.matched!].icon} ${syn.bonus}`, cls: 'text-amber-300' })
-      if (syn.matched === 'scout') { run.revealed = true; run.scoutBoost = true }
-      if (syn.matched === 'move') run.step = Math.min(run.maxSteps, run.step + 1)
-      if (syn.matched === 'rest') { const x = derive(d); d.hero.hp = x.maxHp; d.hero.mp = x.maxMp }
-      if (syn.matched === 'combat') d.pendingCombatBuff = true
-      log(d, `Triple synergy! ${syn.bonus}`)
-    } else if (syn.count === 2) log(d, `Synergy: double ${SYMBOL_META[syn.matched!].label} → ×1.5 efficiency.`)
-  })
-
-  const applyEffects = (d: GameState, effects: Effect[], mult: number, tripleTrain: boolean, lines: string[]) => {
+  const applyEffects = (d: GameState, effects: Effect[], mult: number, lines: string[]) => {
     let fight = false
     let elite = false
     let loot: ContainerKind | null = null
@@ -517,7 +506,7 @@ export default function App() {
           else { d.hero.hp = Math.max(1, d.hero.hp + e.v); lines.push(`${e.v} HP`); sfx.hurt() }
           break
         case 'mp': { const v = Math.round(e.v * mult); d.hero.mp += v; lines.push(`+${v} MP`); break }
-        case 'xp': { const v = Math.round(e.v * mult * (tripleTrain ? 2 : 1)); addXp(d, e.stat, v); lines.push(`+${v} ${e.stat} XP`); break }
+        case 'xp': { const v = Math.round(e.v * mult); addXp(d, e.stat, v); lines.push(`+${v} ${e.stat} XP`); break }
         case 'reveal': d.dungeon!.revealed = true; lines.push('Room containers revealed!'); break
         case 'loot': loot = e.container; lines.push(`Found a ${CONTAINERS[e.container].label}!`); break
         case 'combat': fight = true; elite = elite || !!e.elite; lines.push(e.elite ? 'An elite enemy appears!' : 'Enemies engage!'); break
@@ -534,32 +523,54 @@ export default function App() {
     return { fight: fight ? { elite } : null, loot }
   }
 
+  /** Pick a card first, then roll 3D6: 666 = guaranteed jackpot, 111 = guaranteed disaster. */
   const chooseCard = (card: EncounterCard) => update((d, fx) => {
     const run = d.dungeon
-    if (!run?.synergy) return
+    if (!run?.cards) return
     const x = derive(d)
     const check = rollCheck(x.power[card.stat], card.dc, x.power.LUK)
     d.lastDice = check.dice
     fx.push({ kind: 'dice' })
-    const mult = run.synergy.matched === card.symbol ? run.synergy.mult : 1
-    const tripleTrain = run.synergy.count === 3 && run.synergy.matched === 'train'
+    sfx.dice()
     const lines: string[] = []
-    const { fight, loot } = applyEffects(d, card.effects[check.tier] ?? [], mult, tripleTrain, lines)
+    const jackpot = check.tier === 'critSuccess'
+    const disaster = check.tier === 'critFail'
+    const { fight, loot } = applyEffects(d, card.effects[check.tier] ?? [], jackpot ? 2 : 1, lines)
+    let bonusLoot: ContainerKind | null = null
+    if (jackpot) {
+      // Double gains (applied above) + rare loot or a blessing + ambush advantage for any fight.
+      d.pendingCombatBuff = true
+      if (card.symbol === 'scout') run.scoutBoost = true
+      if (rng.chance(0.5)) { bonusLoot = 'firstaid'; lines.push('🎁 Jackpot cache!') }
+      else { const k = rng.pick(STAT_KEYS); addXp(d, k, 100); lines.push(`✦ Blessing: ${k} ranks up!`) }
+      fx.push({ kind: 'toast', text: '✦ 6-6-6 CRITICAL SUCCESS ✦', cls: 'text-amber-300' })
+      sfx.jackpot()
+    }
+    let forcedFight: { elite: boolean } | null = null
+    if (disaster) {
+      // Severe injury + a curse or a tough ambush, guaranteed.
+      const dmg = Math.round(x.maxHp * 0.2)
+      d.hero.hp = Math.max(1, d.hero.hp - dmg)
+      lines.push(`☠ Severe injury −${dmg} HP`)
+      if (rng.chance(0.5)) { const k = rng.pick(STAT_KEYS); curse(d, k); lines.push(`${k} cursed`) }
+      else if (!fight) { forcedFight = { elite: true }; lines.push('Ambushed by an elite!') }
+      fx.push({ kind: 'toast', text: '☠ 1-1-1 CRITICAL FAIL', cls: 'text-red-400' }, { kind: 'shake' })
+      sfx.hurt()
+    } else if (check.tier === 'success') sfx.success()
+    else if (check.tier === 'fail') sfx.fail()
     // Companion quirks
     for (const m of d.party) {
       if (m.trait === 'lucky' && rng.chance(0.15)) { const it = makeItem(rollItemOfRarity(ITEMS, rollRarity(tableFor(d, 'pouch'), x.luckMult)).id); if (addToBag(d, it)) lines.push(`🍀 ${m.name} found a ${ITEM_MAP[it.defId].name}!`) }
       if (m.trait === 'reckless' && rng.chance(0.12)) { d.hero.hp = Math.max(1, d.hero.hp - 6); m.hp = Math.max(1, m.hp - 6); lines.push(`💥 ${m.name} recklessly triggered a trap! −6 HP`) }
     }
-    if (check.tier === 'critSuccess' || check.tier === 'success') sfx.success()
-    else if (check.tier === 'critFail' || check.tier === 'fail') sfx.fail()
-    if (check.tier === 'critSuccess') fx.push({ kind: 'toast', text: '✦ CRITICAL SUCCESS ✦', cls: 'text-amber-300' })
-    if (check.tier === 'critFail') fx.push({ kind: 'toast', text: '☠ CRITICAL FAIL', cls: 'text-red-400' })
     run.step = Math.min(run.maxSteps, run.step + 1)
-    run.cards = null
     run.lastResult = { card, check, lines }
-    log(d, `${card.icon} ${card.title}: ${OUTCOME_LABEL[check.tier]} (${check.total} vs DC ${check.dc}). ${lines.join(', ')}`)
-    if (loot) d.openContainer = genContainer(d, uid('c'), loot, tableFor(d, loot))
-    if (fight) { d.combat = buildCombat(d, 'normal', fight.elite); d.phase = 'combat'; startTurn(d, fx) }
+    log(d, `${card.icon} ${card.title}: ${OUTCOME_LABEL[check.tier]} (${check.dice.join('-')} ${check.mod >= 0 ? '+' : ''}${check.mod} = ${check.total} vs DC ${check.dc}). ${lines.join(', ')}`)
+    const lk = loot ?? bonusLoot
+    if (lk) d.openContainer = genContainer(d, uid('c'), lk, tableFor(d, lk))
+    const f = fight ?? forcedFight
+    if (f) { run.cards = null; d.combat = buildCombat(d, 'normal', f.elite); d.phase = 'combat'; startTurn(d, fx) }
+    else dealCards(d)
   })
 
   const confrontGuardian = () => update((d, fx) => {
@@ -625,7 +636,7 @@ export default function App() {
     } else if (element) e.aura = element
     c.chain = crit || reaction ? c.chain + 1 : 0
     const mult = comboMultiplier(crit, !!reaction, c.chain)
-    const raw = base * (0.85 + rng.next() * 0.3) * (c.awakened ? 1.5 : 1) * (pierce ? 1.5 : 1) - (pierce ? 0 : e.def * 0.5)
+    const raw = base * (0.85 + rng.next() * 0.3) * (c.awakened ? 1.5 : 1) * (pierce ? 1.5 : 1) - (pierce ? 0 : e.def * (e.guarding ? 0.9 : 0.5))
     const dmg = Math.max(1, Math.round(raw)) * mult
     const targets = reaction?.id === 'firestorm' ? c.enemies.map((_, i) => i).filter((i) => c.enemies[i].hp > 0) : [idx]
     for (const t of targets) {
@@ -656,10 +667,18 @@ export default function App() {
     fx.push({ kind: 'toast', text: `VICTORY  +${shards} ◆`, cls: 'text-emerald-300' })
     sfx.success()
     log(d, `🏆 Victory! +${shards} shards.`)
+    // Corpse grids: humanoids drop a 1×4 head-to-toe grid, monsters a 2×2 grid.
+    const corpses = c.enemies.map((e) => {
+      const human = e.sprite.base === 'humanoid'
+      const kind: ContainerKind = human ? 'corpseHuman' : 'corpseMonster'
+      return genContainer(d, uid('c'), kind, tableFor(d, kind), undefined, `${e.name}${human ? "'s Corpse" : ' Remains'}`, c.kind === 'normal' ? 0.45 : 0.6)
+    })
+    d.openContainer = corpses.shift() ?? null
+    d.lootQueue.push(...corpses)
     if (c.kind === 'guardian') { completeRun(d); return true }
     d.combat = null
     d.phase = 'explore'
-    d.openContainer = genContainer(d, uid('c'), 'pouch', tableFor(d, 'pouch'), undefined, 'Enemy Drop')
+    dealCards(d)
     return true
   }
 
@@ -692,10 +711,21 @@ export default function App() {
     const heavy = c.turn % 3 === 0
     for (const e of c.enemies) {
       if (e.hp <= 0) continue
-      if (e.stunned > 0) { e.stunned -= 1; log(d, `⚡ ${e.name} is stunned!`); continue }
-      const atk = e.boss && heavy ? e.atk * 2 : e.atk
+      e.guarding = false
+      if (e.stunned > 0) { e.stunned -= 1; if (e.charging) { e.charging = false; log(d, `⚡ ${e.name} is stunned — its heavy strike fizzles!`) } else log(d, `⚡ ${e.name} is stunned!`); continue }
+      // Enrage: guardians, elites-in-boss-fights and bosses hit harder below 40% HP.
+      if (!e.enraged && c.kind !== 'normal' && e.hp < e.maxHp * 0.4) { e.enraged = true; e.atk = Math.round(e.atk * 1.3); log(d, `😡 ${e.name} becomes ENRAGED!`) }
+      let atk = e.boss && heavy ? e.atk * 2 : e.atk
       if (e.boss && heavy) log(d, '☄️ ORBITAL DECREE!')
-      const roll = rng.next()
+      if (e.charging) { e.charging = false; atk = Math.round(atk * 1.8); log(d, `💢 ${e.name} unleashes a HEAVY STRIKE!`) }
+      else if (!(e.boss && heavy)) {
+        const intent = rng.next()
+        if (intent < 0.18) { e.charging = true; log(d, `💢 ${e.name} winds up a heavy strike — Defend, or stun it with Electrocute!`); continue }
+        if (intent < 0.28) { e.guarding = true; log(d, `🛡️ ${e.name} raises its guard (DEF up).`); continue }
+      }
+      // Aggressive AI: when you are low, everyone focuses you.
+      const focusHero = d.hero.hp < x.maxHp * 0.35
+      const roll = focusHero ? 1 : rng.next()
       const allies = d.party.filter((m) => m.hp > 0)
       if (roll < 0.08 && d.pet?.alive) {
         d.pet.hp -= 4
@@ -933,7 +963,7 @@ export default function App() {
   const closeLoot = () => update((d) => {
     const c = d.openContainer
     if (c && d.dungeon?.containers[c.id] && c.slots.every((s) => !s) && !d.dungeon.looted.includes(c.id)) d.dungeon.looted.push(c.id)
-    d.openContainer = null
+    d.openContainer = d.lootQueue.shift() ?? null
   })
 
   // ── Villain offer & boss intro & meta ending ────────────────────────────────
@@ -984,6 +1014,7 @@ export default function App() {
 
   const dungeon = g.dungeon ? DUNGEON_MAP[g.dungeon.id] : null
   const heroSprite = useMemo(() => heroLayers(g.hero.palette, g.equipment), [g.hero.palette, g.equipment])
+  const sceneOk = !!useImage((() => { const k = dungeon ? dungeon.scene : HUB_SCENE; return k ? sceneUrl(k) : undefined })())
   const lukGrade = effectiveGrade(g.hero.stats.LUK, dv.bonus.LUK)
   const toggleMute = () => { sfx.muted = !sfx.muted; setMuted(sfx.muted) }
 
@@ -1006,7 +1037,7 @@ export default function App() {
         {/* Character & stats */}
         <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
           <div className="flex items-center gap-2">
-            <div className="rounded bg-slate-900 p-1"><PixelSprite layers={heroSprite} scale={3} /></div>
+            <div className="flex h-[96px] w-[52px] shrink-0 items-end justify-center overflow-hidden rounded bg-slate-900"><SheetSprite sheet={g.hero.sheet} scale={1} fallback={<PixelSprite layers={heroSprite} scale={3} />} /></div>
             <div className="flex-1">
               <div className="flex items-baseline justify-between">
                 <span className="text-base font-bold">{g.hero.name}</span>
@@ -1051,7 +1082,7 @@ export default function App() {
                 <div key={i} className="flex flex-col items-center rounded border border-slate-800 p-1">
                   {m ? (
                     <>
-                      <PixelSprite layers={spriteLayers(m.sprite)} scale={2} />
+                      <div className="flex h-[30px] items-start overflow-hidden"><SheetSprite sheet={m.sprite.sheet} scale={1} fallback={<PixelSprite layers={spriteLayers(m.sprite)} scale={2} />} /></div>
                       <div className="w-full truncate text-center text-[9px]" title={`${m.name} · ${m.trait} · ${m.element}`}>{ELEMENT_META[m.element].icon}{m.name}</div>
                       <Bar v={m.hp} max={m.maxHp} cls="bg-emerald-500" thin />
                       <div className="mt-0.5 flex gap-0.5">
@@ -1103,7 +1134,7 @@ export default function App() {
               const d = defOf(it)
               return (
                 <button key={s} onClick={() => unequip(s)} title={d ? `${d.name} — ${itemStatLine(d, it?.plus)} (click to unequip)` : s}
-                  className={`flex h-10 items-center gap-1 rounded border px-1 text-left ${d ? `${RARITY_STYLE[d.rarity].border} ${RARITY_STYLE[d.rarity].bg}` : 'border-dashed border-slate-700'}`}>
+                  className={`flex h-10 items-center gap-1 rounded border px-1 text-left ${d ? rarityFrame(d.rarity) : 'border-dashed border-slate-700'}`}>
                   <span className="text-lg">{d?.icon ?? '·'}</span>
                   <span className="truncate text-[9px] leading-tight">{d ? `${d.name}${it?.plus ? ` +${it.plus}` : ''}` : s}</span>
                 </button>
@@ -1118,9 +1149,10 @@ export default function App() {
                 <button key={i} onClick={() => clickInv(i)}
                   onContextMenu={(e) => { e.preventDefault(); if (d?.category === 'consumable') consumeInv(i) }}
                   title={d ? `${d.name} (${d.rarity}) — ${itemStatLine(d, it?.plus)}` : 'Empty'}
-                  className={`relative flex h-11 items-center justify-center rounded border text-xl ${d ? `${RARITY_STYLE[d.rarity].border} ${RARITY_STYLE[d.rarity].bg}` : 'border-slate-800 bg-slate-950'}
+                  className={`relative flex h-11 items-center justify-center rounded border text-xl ${d ? rarityFrame(d.rarity) : 'border-slate-800 bg-slate-950'}
                     ${invSel === i ? 'ring-2 ring-white' : ''} ${invSel2 === i ? 'ring-2 ring-fuchsia-400' : ''} ${mergeable && invSel2 !== i ? 'animate-pulse' : ''}`}>
                   {d?.icon}
+                  {d && <Sparks rarity={d.rarity} />}
                   {it && it.plus > 0 && <span className="absolute right-0.5 top-0 text-[9px] text-amber-300">+{it.plus}</span>}
                 </button>
               )
@@ -1173,7 +1205,8 @@ export default function App() {
 
         {/* Center visual stage */}
         <div className={`relative flex-1 overflow-hidden bg-gradient-to-br ${dungeon?.backdrop ?? 'from-slate-900 via-slate-950 to-indigo-950'} ${shake ? 'animate-shake' : ''} ${freeze ? 'hitstop' : ''}`}>
-          <div className="pointer-events-none absolute inset-x-0 top-3 text-center text-4xl tracking-[1em] opacity-20">{dungeon?.decor ?? '🏙️ 🌆 🚧 🏚️'}</div>
+          <SceneBackdrop scene={dungeon ? dungeon.scene : HUB_SCENE} tint={dungeon?.backdrop ?? 'from-slate-900 via-slate-950 to-indigo-950'} />
+          {!sceneOk && <div className="pointer-events-none absolute inset-x-0 top-3 text-center text-4xl tracking-[1em] opacity-20">{dungeon?.decor ?? '🏙️ 🌆 🚧 🏚️'}</div>}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.03)_0_24px,transparent_24px_48px)] border-t border-white/10" />
           <div className="absolute left-3 top-3 rounded bg-black/50 px-2 py-1 text-sm font-bold">
             {dungeon ? `${dungeon.icon} ${dungeon.name}` : '🏙️ Safehouse — Occupied City'}
@@ -1200,9 +1233,10 @@ export default function App() {
           {/* Party line-up */}
           <div className="absolute bottom-6 left-6 flex items-end gap-3">
             {g.pet?.alive && <PixelSprite layers={spriteLayers(PET_SPRITE)} scale={4} className="animate-bob" />}
-            {g.party.map((m) => <PixelSprite key={m.defId} layers={spriteLayers(m.sprite)} scale={5} />)}
+            {g.party.map((m) => <SheetSprite key={m.defId} sheet={m.sprite.sheet} scale={2} fallback={<PixelSprite layers={spriteLayers(m.sprite)} scale={5} />} />)}
             <div className={`relative ${flash?.side === 'hero' ? 'animate-flash' : ''}`}>
-              <PixelSprite layers={heroSprite} scale={7} className="animate-bob" />
+              <SheetSprite sheet={g.hero.sheet} scale={2} fallback={<PixelSprite layers={heroSprite} scale={7} className="animate-bob" />} />
+              <EquipBadges eq={g.equipment} />
               {floats.filter((f) => f.side === 'hero').map((f) => (
                 <span key={f.id} className={`pointer-events-none absolute left-1/2 top-0 animate-float-up whitespace-nowrap font-black ${f.cls}`}>{f.text}</span>
               ))}
@@ -1218,10 +1252,10 @@ export default function App() {
                   <div className="mb-1 w-28 text-center">
                     <div className="truncate text-[11px] font-bold">{e.name}</div>
                     <Bar v={e.hp} max={e.maxHp} cls={e.boss ? 'bg-red-600' : 'bg-rose-500'} />
-                    <div className="h-4 text-xs">{e.aura && ELEMENT_META[e.aura].icon}{e.stunned > 0 && '💫'}{g.combat!.target === i && e.hp > 0 && <span className="text-amber-300"> ▼ target</span>}</div>
+                    <div className="h-4 text-xs">{e.aura && ELEMENT_META[e.aura].icon}{e.stunned > 0 && '💫'}{e.charging && <span title="Heavy strike next action" className="animate-pulse">💢</span>}{e.guarding && <span title="Guarding: DEF up">🛡️</span>}{e.enraged && <span title="Enraged">😡</span>}{g.combat!.target === i && e.hp > 0 && <span className="text-amber-300"> ▼ target</span>}</div>
                   </div>
                   <div className={`${flash?.side === 'enemy' && flash.idx === i ? 'animate-flash' : ''} ${g.combat!.target === i && e.hp > 0 ? 'drop-shadow-[0_0_8px_#fbbf24]' : ''}`}>
-                    <PixelSprite layers={spriteLayers(e.sprite)} scale={e.boss ? 10 : 7} flip />
+                    <SheetSprite sheet={e.sprite.sheet} scale={e.boss ? 3 : 2} fallback={<PixelSprite layers={spriteLayers(e.sprite)} scale={e.boss ? 10 : 7} flip />} />
                   </div>
                   {floats.filter((f) => f.side === 'enemy' && f.idx === i).map((f) => (
                     <span key={f.id} className={`pointer-events-none absolute left-1/2 top-6 animate-float-up whitespace-nowrap font-black ${f.cls}`}>{f.text}</span>
@@ -1249,7 +1283,7 @@ export default function App() {
         <section className="h-[36%] min-h-[230px] overflow-y-auto border-t border-slate-800 bg-slate-900/80 p-3">
           {g.phase === 'tutorial' && (
             <Panel title="Tutorial — Your Bedroom">
-              <p className="text-sm text-slate-300">Click the glowing <b className="text-cyan-300">Desk</b>, <b className="text-cyan-300">Closet</b> and <b className="text-cyan-300">Floor Clothes</b> to practice grid looting. Equip the <b>Backpack</b> to expand from 4 Pocket slots to 8, then equip a weapon — watch your avatar change. Select two matching items to see merge odds; right-click consumables to use them.</p>
+              <p className="text-sm text-slate-300">Click the glowing <b className="text-cyan-300">Desk</b>, <b className="text-cyan-300">Closet</b> and <b className="text-cyan-300">Floor Clothes</b> to practice grid looting. Equip the <b>Backpack</b> to expand from 4 Pocket slots to 8, then equip a weapon — watch your avatar change. Select two matching items to see merge odds; right-click consumables to use them. In dungeons you pick an encounter card first, then roll 3D6 to resolve it.</p>
               <div className="mt-3 flex items-center gap-3">
                 <button onClick={startExpeditions} className="rounded-lg bg-cyan-600 px-5 py-2 font-bold hover:bg-cyan-500">Begin Expeditions →</button>
                 <span className="text-xs text-slate-500">Your life has 5 expeditions. After that, the Dictator’s Fortress.</span>
@@ -1294,7 +1328,7 @@ export default function App() {
           )}
 
           {g.phase === 'explore' && g.dungeon && (
-            <Explore run={g.dungeon} onRoll={rollActions} onPick={chooseCard} onGuardian={confrontGuardian} />
+            <Explore run={g.dungeon} onPick={chooseCard} onGuardian={confrontGuardian} />
           )}
 
           {g.phase === 'combat' && g.combat && (
@@ -1422,39 +1456,42 @@ function Die({ value, grade, aura, cracked }: { value: number; grade: string; au
   )
 }
 
-function Explore({ run, onRoll, onPick, onGuardian }: { run: DungeonRun; onRoll: () => void; onPick: (c: EncounterCard) => void; onGuardian: () => void }) {
+function Explore({ run, onPick, onGuardian }: { run: DungeonRun; onPick: (c: EncounterCard) => void; onGuardian: () => void }) {
   const done = run.step >= run.maxSteps
+  const r = run.lastResult
   return (
     <div className="flex h-full gap-3">
-      <div className="flex w-44 shrink-0 flex-col items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 p-2">
-        <div className="text-[10px] uppercase text-slate-500">Action Slot Dice</div>
-        <div className="flex gap-1">
-          {(run.symbols ?? [null, null, null]).map((s, i) => (
-            <div key={`${i}-${s}-${run.step}`} className={`flex h-10 w-10 animate-dice-roll items-center justify-center rounded border-2 text-xl ${s && run.synergy?.matched === s ? 'border-amber-300 shadow-[0_0_8px_#fcd34d]' : 'border-slate-600'}`}>
-              {s ? SYMBOL_META[s].icon : '?'}
+      <div className="flex w-52 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-center">
+        <div className="text-[10px] uppercase text-slate-500">3D6 Resolution</div>
+        {r ? (
+          <>
+            <div className="text-[11px] text-slate-400">{r.card.icon} {r.card.title}</div>
+            <div className="flex gap-1">
+              {r.check.dice.map((v, i) => (
+                <div key={`${run.step}-${i}`} className={`flex h-9 w-9 animate-dice-roll items-center justify-center rounded border-2 bg-slate-100 text-lg font-black text-slate-900 ${r.check.tier === 'critSuccess' ? 'border-amber-300 shadow-[0_0_10px_#fcd34d]' : r.check.tier === 'critFail' ? 'border-red-500 shadow-[0_0_10px_#ef4444]' : 'border-slate-500'}`}>{v}</div>
+              ))}
             </div>
-          ))}
-        </div>
-        {run.synergy && run.synergy.count > 1 && <div className="text-center text-[10px] text-amber-300">Synergy ×{run.synergy.mult}{run.synergy.bonus ? ` — ${run.synergy.bonus}` : ''}</div>}
-        {done ? <button onClick={onGuardian} className="w-full rounded bg-red-700 py-1.5 text-sm font-bold hover:bg-red-600">⚠️ Confront Guardian</button>
-          : !run.cards && <button onClick={onRoll} className="w-full rounded bg-amber-600 py-1.5 text-sm font-bold hover:bg-amber-500">🎲 Roll Action Dice</button>}
+            <div className="text-[11px] text-slate-400">{r.check.mod >= 0 ? '+' : '−'}{Math.abs(r.check.mod)} mod = <b>{r.check.total}</b> vs DC {r.check.dc}</div>
+            <div className={`text-lg font-black leading-tight ${OUTCOME_COLOR[r.check.tier]}`}>{OUTCOME_LABEL[r.check.tier]}</div>
+            <div className="max-h-12 overflow-y-auto text-[10px] text-slate-300">{r.lines.join(' · ') || 'Nothing happens.'}</div>
+          </>
+        ) : <div className="text-[11px] text-slate-500">Pick a card. Then 3D6 + stat/LUK mod decides the outcome. <b className="text-amber-300">666</b> is always a jackpot; <b className="text-red-400">111</b> is always a disaster.</div>}
+        {done && <button onClick={onGuardian} className="mt-1 w-full rounded bg-red-700 py-1.5 text-sm font-bold hover:bg-red-600">⚠️ Confront Guardian</button>}
       </div>
       <div className="flex flex-1 gap-2">
-        {run.cards ? run.cards.map((c, i) => {
-          const syn = run.synergy?.matched === c.symbol ? run.synergy.mult : 1
-          return (
-            <button key={`${c.id}-${i}`} onClick={() => onPick(c)}
-              className={`flex flex-1 animate-pop flex-col rounded-xl border-2 bg-gradient-to-b from-slate-800 to-slate-950 p-2 text-left transition hover:-translate-y-1 hover:border-cyan-300 ${syn > 1 ? 'border-amber-300 shadow-[0_0_16px_rgba(252,211,77,0.4)]' : 'border-slate-600'}`}>
-              <div className="flex items-center justify-between text-[10px] uppercase text-slate-400"><span>{SYMBOL_META[c.symbol].icon} {SYMBOL_META[c.symbol].label}</span>{syn > 1 && <span className="font-bold text-amber-300">×{syn}</span>}</div>
-              <div className="my-1 text-center text-4xl">{c.icon}</div>
-              <div className="text-sm font-bold">{c.title}</div>
-              <div className="flex-1 text-[11px] text-slate-400">{c.text}</div>
-              <div className="mt-1 text-[11px] text-cyan-300">Check: {c.stat} vs DC {c.dc}</div>
-            </button>
-          )
-        }) : run.lastResult ? <ResultCard r={run.lastResult} /> : (
+        {run.cards && !done ? run.cards.map((c, i) => (
+          <button key={`${run.step}-${c.id}-${i}`} onClick={() => onPick(c)}
+            className="flex flex-1 animate-pop flex-col rounded-xl border-2 border-slate-600 bg-gradient-to-b from-slate-800 to-slate-950 p-2 text-left transition hover:-translate-y-1 hover:border-cyan-300 hover:shadow-[0_0_16px_rgba(34,211,238,0.35)]"
+            style={{ animationDelay: `${i * 0.08}s` }}>
+            <div className="text-[10px] uppercase text-slate-400">{SYMBOL_META[c.symbol].icon} {SYMBOL_META[c.symbol].label}</div>
+            <div className="my-1 text-center text-4xl">{c.icon}</div>
+            <div className="text-sm font-bold">{c.title}</div>
+            <div className="flex-1 text-[11px] text-slate-400">{c.text}</div>
+            <div className="mt-1 text-[11px] text-cyan-300">🎲 3D6 + {c.stat} vs DC {c.dc}</div>
+          </button>
+        )) : (
           <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-700 text-sm text-slate-500">
-            {done ? 'The way out is guarded. Defeat the guardian to extract.' : 'Roll the action dice to draw 3 encounter cards. Matching symbols boost efficiency.'}
+            {done ? 'The way out is guarded. Defeat the guardian to extract.' : 'Clear the threat to continue exploring.'}
           </div>
         )}
       </div>
@@ -1462,17 +1499,26 @@ function Explore({ run, onRoll, onPick, onGuardian }: { run: DungeonRun; onRoll:
   )
 }
 
-function ResultCard({ r }: { r: NonNullable<DungeonRun['lastResult']> }) {
-  const tier: OutcomeTier = r.check.tier
+function SceneBackdrop({ scene, tint }: { scene?: string; tint: string }) {
+  const url = scene ? sceneUrl(scene) : undefined
+  const ok = useImage(url)
+  if (!url || !ok) return null
   return (
-    <div className="flex flex-1 items-center gap-4 rounded-xl border border-slate-700 bg-slate-950 p-3">
-      <div className="text-5xl">{r.card.icon}</div>
-      <div>
-        <div className="text-sm font-bold">{r.card.title}</div>
-        <div className="text-xs text-slate-400">🎲 {r.check.dice.join(' + ')} {r.check.mod >= 0 ? '+' : '−'} {Math.abs(r.check.mod)} = <b>{r.check.total}</b> vs DC {r.check.dc}</div>
-        <div className={`text-2xl font-black ${OUTCOME_COLOR[tier]}`}>{OUTCOME_LABEL[tier]}</div>
-        <div className="text-xs text-slate-300">{r.lines.join(' · ') || 'Nothing happens.'}</div>
-      </div>
+    <>
+      <div className="pointer-events-none absolute inset-0 bg-cover bg-center brightness-75 contrast-110" style={{ backgroundImage: `url(${url})`, imageRendering: 'pixelated' }} />
+      <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br opacity-60 ${tint}`} />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(0,0,0,0.65))]" />
+    </>
+  )
+}
+
+/** Equipped gear shown beside the 48px avatar (the CSS fallback draws gear as sprite overlays). */
+function EquipBadges({ eq }: { eq: GameState['equipment'] }) {
+  const items = (['weapon', 'armor', 'accessory'] as const).map((k) => defOf(eq[k])).filter((d): d is ItemDef => !!d)
+  if (!items.length) return null
+  return (
+    <div className="absolute -right-6 top-6 flex flex-col gap-0.5">
+      {items.map((d) => <span key={d.id} title={d.name} className={`relative flex h-6 w-6 items-center justify-center rounded border text-sm ${rarityFrame(d.rarity)}`}>{d.icon}</span>)}
     </div>
   )
 }
@@ -1499,7 +1545,7 @@ function Compendium({ onClose }: { onClose: () => void }) {
               {ITEMS.map((i) => {
                 const seen = comp.items.includes(i.id)
                 return (
-                  <div key={i.id} className={`rounded border p-2 text-xs ${seen ? `${RARITY_STYLE[i.rarity].border} ${RARITY_STYLE[i.rarity].bg}` : 'border-slate-800'}`}>
+                  <div key={i.id} className={`rounded border p-2 text-xs ${seen ? rarityFrame(i.rarity) : 'border-slate-800'}`}>
                     <div className="text-2xl">{seen ? i.icon : '❔'}</div>
                     <div className={seen ? RARITY_STYLE[i.rarity].text : 'text-slate-600'}>{seen ? i.name : '???'}</div>
                     <div className="text-[10px] text-slate-500">{seen ? `${i.rarity} ${i.category}` : i.rarity}</div>
@@ -1514,7 +1560,7 @@ function Compendium({ onClose }: { onClose: () => void }) {
                 const seen = comp.enemies.includes(e.id)
                 return (
                   <div key={e.id} className="flex flex-col items-center rounded border border-slate-800 p-2 text-xs">
-                    <div className={seen ? '' : 'brightness-0'}><PixelSprite layers={spriteLayers(e.sprite)} scale={4} /></div>
+                    <div className={`flex h-24 items-end ${seen ? '' : 'brightness-0'}`}><SheetSprite sheet={e.sprite.sheet} scale={1} fallback={<PixelSprite layers={spriteLayers(e.sprite)} scale={4} />} /></div>
                     <div className="mt-1">{seen ? e.name : '???'}</div>
                     {seen && <div className="text-[10px] text-slate-500">HP {e.hp} · ATK {e.atk}{e.element ? ` · ${ELEMENT_META[e.element].icon}` : ''}</div>}
                   </div>

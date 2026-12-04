@@ -87,6 +87,10 @@ export const HERO_PALETTES: Palette[] = [
   { h: '#f59e0b', s: '#d6a07a', e: '#111827', b: '#4d7c0f', p: '#27272a', f: '#78350f' },
 ]
 
+export const HERO_SHEETS = ['Adam', 'Alex', 'Amelia', 'Ash', 'Bob', 'Dan', 'Lucy', 'Molly']
+export const HUB_SCENE = 'Japanese_Home_1'
+export const DESCENDANT_SHEET = 'Pier'
+
 export const HERO_NAMES = ['Min-jun', 'Seo-yeon', 'Alex Park', 'Ji-ho', 'Riley Kim', 'Ha-eun', 'Jordan Lee', 'Do-yun', 'Sam Choi', 'Yuna']
 
 // ─── Containers ────────────────────────────────────────────────────────────────
@@ -99,6 +103,8 @@ export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
   firstaid: { kind: 'firstaid', label: 'First-Aid Kit', cols: 2, rows: 2, icon: '🧰' },
   cabinet: { kind: 'cabinet', label: 'Steel Cabinet', cols: 2, rows: 4, icon: '🗃️' },
   vault: { kind: 'vault', label: 'Secret Vault', cols: 3, rows: 3, icon: '🔐' },
+  corpseHuman: { kind: 'corpseHuman', label: 'Corpse (head to toe)', cols: 1, rows: 4, icon: '🧍' },
+  corpseMonster: { kind: 'corpseMonster', label: 'Monster Remains', cols: 2, rows: 2, icon: '🦴' },
 }
 
 // ─── Items (32 across 5 rarities) ──────────────────────────────────────────────
@@ -152,33 +158,33 @@ export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i
 const H = (b: string, s: string, h = '#1f2937', p = '#1f2937'): Palette => ({ h, s, e: '#ef4444', b, p, f: '#111827' })
 
 export const ENEMIES: EnemyDef[] = [
-  { id: 'zombie', name: 'Feral Patient', hp: 28, atk: 7, def: 1, sprite: { base: 'humanoid', palette: H('#e2e8f0', '#84cc16', '#365314', '#94a3b8') } },
-  { id: 'orderly', name: 'Rogue Orderly', hp: 34, atk: 8, def: 2, element: 'water', sprite: { base: 'humanoid', palette: H('#5eead4', skin, '#111827', '#5eead4') } },
-  { id: 'cop', name: 'Corrupt Cop', hp: 40, atk: 9, def: 3, element: 'lightning', sprite: { base: 'humanoid', palette: H('#1e3a8a', skin), overlays: ['gun'] } },
+  { id: 'zombie', name: 'Feral Patient', hp: 28, atk: 7, def: 1, sprite: { sheet: 'Zombie', base: 'humanoid', palette: H('#e2e8f0', '#84cc16', '#365314', '#94a3b8') } },
+  { id: 'orderly', name: 'Rogue Orderly', hp: 34, atk: 8, def: 2, element: 'water', sprite: { sheet: 'Doctor_2', base: 'humanoid', palette: H('#5eead4', skin, '#111827', '#5eead4') } },
+  { id: 'cop', name: 'Corrupt Cop', hp: 40, atk: 9, def: 3, element: 'lightning', sprite: { sheet: 'Bouncer', base: 'humanoid', palette: H('#1e3a8a', skin), overlays: ['gun'] } },
   { id: 'riotdrone', name: 'Riot Drone', hp: 30, atk: 10, def: 4, element: 'lightning', sprite: { base: 'drone', palette: { m: '#94a3b8', d: '#334155', e: '#f87171' } } },
   { id: 'mutant', name: 'Lab Mutant', hp: 50, atk: 11, def: 2, element: 'water', sprite: { base: 'blob', palette: { g: '#a855f7', e: '#fef08a', m: '#3b0764' } } },
   { id: 'labdrone', name: 'Containment Drone', hp: 38, atk: 12, def: 5, element: 'fire', sprite: { base: 'drone', palette: { m: '#fbbf24', d: '#7c2d12', e: '#22d3ee' } } },
-  { id: 'shark', name: 'Loan Shark', hp: 46, atk: 12, def: 4, element: 'water', sprite: { base: 'humanoid', palette: H('#111827', skin, '#d4d4d8', '#111827'), overlays: ['glasses'] } },
+  { id: 'shark', name: 'Loan Shark', hp: 46, atk: 12, def: 4, element: 'water', sprite: { sheet: 'Conference_man', base: 'humanoid', palette: H('#111827', skin, '#d4d4d8', '#111827'), overlays: ['glasses'] } },
   { id: 'wraith', name: 'Debt Wraith', hp: 42, atk: 14, def: 2, element: 'wind', sprite: { base: 'blob', palette: { g: '#64748b', e: '#22d3ee', m: '#0f172a' } } },
-  { id: 'soldier', name: 'Rogue Soldier', hp: 70, atk: 18, def: 8, element: 'fire', sprite: { base: 'humanoid', palette: H('#3f6212', skin, '#3f6212', '#365314'), overlays: ['vest', 'gun'] } },
+  { id: 'soldier', name: 'Rogue Soldier', hp: 70, atk: 18, def: 8, element: 'fire', sprite: { sheet: 'Prisoner_1', base: 'humanoid', palette: H('#3f6212', skin, '#3f6212', '#365314'), overlays: ['vest', 'gun'] } },
   { id: 'mech', name: 'Sentry Mech', hp: 80, atk: 20, def: 12, element: 'lightning', sprite: { base: 'drone', palette: { m: '#ef4444', d: '#3f3f46', e: '#fde047' } } },
   { id: 'biomutant', name: 'Bio-Hazard Abomination', hp: 90, atk: 19, def: 6, element: 'water', sprite: { base: 'blob', palette: { g: '#65a30d', e: '#f43f5e', m: '#1a2e05' } } },
-  { id: 'hazmat', name: 'Hazmat Enforcer', hp: 72, atk: 18, def: 10, element: 'fire', sprite: { base: 'humanoid', palette: H('#facc15', '#fde68a', '#facc15', '#ca8a04') } },
-  { id: 'grey', name: 'Grey Visitor', hp: 85, atk: 22, def: 8, element: 'lightning', sprite: { base: 'humanoid', palette: { h: '#9ca3af', s: '#9ca3af', e: '#020617', b: '#475569', p: '#334155', f: '#1e293b' } } },
+  { id: 'hazmat', name: 'Hazmat Enforcer', hp: 72, atk: 18, def: 10, element: 'fire', sprite: { sheet: 'Butcher', base: 'humanoid', palette: H('#facc15', '#fde68a', '#facc15', '#ca8a04') } },
+  { id: 'grey', name: 'Grey Visitor', hp: 85, atk: 22, def: 8, element: 'lightning', sprite: { sheet: 'Witch', base: 'humanoid', palette: { h: '#9ca3af', s: '#9ca3af', e: '#020617', b: '#475569', p: '#334155', f: '#1e293b' } } },
   { id: 'saucer', name: 'Probe Saucer', hp: 75, atk: 24, def: 10, element: 'wind', sprite: { base: 'drone', palette: { m: '#a3e635', d: '#64748b', e: '#4ade80' } } },
-  { id: 'guard', name: 'Fortress Elite', hp: 120, atk: 22, def: 12, element: 'lightning', sprite: { base: 'humanoid', palette: H('#7f1d1d', skin, '#111827', '#111827'), overlays: ['vest', 'blade'] } },
-  { id: 'dictator', name: 'The World Dictator', hp: 420, atk: 24, def: 12, element: 'fire', boss: true, sprite: { base: 'humanoid', palette: H('#7f1d1d', '#e7c6a0', '#e5e7eb', '#0f172a'), overlays: ['coat', 'crown'] } },
+  { id: 'guard', name: 'Fortress Elite', hp: 120, atk: 22, def: 12, element: 'lightning', sprite: { sheet: 'Prisoner_2', base: 'humanoid', palette: H('#7f1d1d', skin, '#111827', '#111827'), overlays: ['vest', 'blade'] } },
+  { id: 'dictator', name: 'The World Dictator', hp: 420, atk: 24, def: 12, element: 'fire', boss: true, sprite: { sheet: 'Edward', base: 'humanoid', palette: H('#7f1d1d', '#e7c6a0', '#e5e7eb', '#0f172a'), overlays: ['coat', 'crown'] } },
 ]
 export const ENEMY_MAP: Record<string, EnemyDef> = Object.fromEntries(ENEMIES.map((e) => [e.id, e]))
 
 // ─── Companions (copyright-safe parody heroes) & pet ───────────────────────────
 
 export const COMPANIONS: CompanionDef[] = [
-  { id: 'supo', name: 'Supo-Man', title: 'The Caped Commuter', hp: 60, atk: 9, element: 'wind', trait: 'reckless', sprite: { base: 'humanoid', palette: { h: '#111827', s: skin, e: '#111827', b: '#1d4ed8', p: '#dc2626', f: '#dc2626' } } },
-  { id: 'meow', name: 'Meow-Man', title: 'Night Prowler', hp: 45, atk: 8, element: 'lightning', trait: 'lucky', sprite: { base: 'humanoid', palette: { h: '#18181b', s: '#18181b', e: '#facc15', b: '#27272a', p: '#18181b', f: '#18181b' } } },
-  { id: 'yi', name: "Admiral Yi's Descendant", title: 'Turtle-Ship Tactician', hp: 55, atk: 8, element: 'water', trait: 'steady', sprite: { base: 'humanoid', palette: { h: '#111827', s: skin, e: '#111827', b: '#991b1b', p: '#1e293b', f: '#111827' }, overlays: ['blade'] } },
-  { id: 'ajumma', name: 'Iron Ajumma', title: 'Market Street Brawler', hp: 70, atk: 10, element: 'fire', trait: 'reckless', sprite: { base: 'humanoid', palette: { h: '#7c2d12', s: '#e8b48a', e: '#111827', b: '#db2777', p: '#7e22ce', f: '#f8fafc' } } },
-  { id: 'bulgogi', name: 'Doctor Bulgogi', title: 'Rogue Gastronomist', hp: 40, atk: 7, element: 'fire', trait: 'lucky', sprite: { base: 'humanoid', palette: { h: '#e5e7eb', s: skin, e: '#111827', b: '#f8fafc', p: '#334155', f: '#111827' }, overlays: ['glasses'] } },
+  { id: 'supo', name: 'Supo-Man', title: 'The Caped Commuter', hp: 60, atk: 9, element: 'wind', trait: 'reckless', sprite: { sheet: 'Bruce', base: 'humanoid', palette: { h: '#111827', s: skin, e: '#111827', b: '#1d4ed8', p: '#dc2626', f: '#dc2626' } } },
+  { id: 'meow', name: 'Meow-Man', title: 'Night Prowler', hp: 45, atk: 8, element: 'lightning', trait: 'lucky', sprite: { sheet: 'Roki', base: 'humanoid', palette: { h: '#18181b', s: '#18181b', e: '#facc15', b: '#27272a', p: '#18181b', f: '#18181b' } } },
+  { id: 'yi', name: "Admiral Yi's Descendant", title: 'Turtle-Ship Tactician', hp: 55, atk: 8, element: 'water', trait: 'steady', sprite: { sheet: 'Samuel', base: 'humanoid', palette: { h: '#111827', s: skin, e: '#111827', b: '#991b1b', p: '#1e293b', f: '#111827' }, overlays: ['blade'] } },
+  { id: 'ajumma', name: 'Iron Ajumma', title: 'Market Street Brawler', hp: 70, atk: 10, element: 'fire', trait: 'reckless', sprite: { sheet: 'Old_woman_Jenny', base: 'humanoid', palette: { h: '#7c2d12', s: '#e8b48a', e: '#111827', b: '#db2777', p: '#7e22ce', f: '#f8fafc' } } },
+  { id: 'bulgogi', name: 'Doctor Bulgogi', title: 'Rogue Gastronomist', hp: 40, atk: 7, element: 'fire', trait: 'lucky', sprite: { sheet: 'Chef_Rob', base: 'humanoid', palette: { h: '#e5e7eb', s: skin, e: '#111827', b: '#f8fafc', p: '#334155', f: '#111827' }, overlays: ['glasses'] } },
 ]
 
 export const PET_SPRITE = { base: 'dog' as const, palette: { o: '#f59e0b', e: '#111827', n: '#111827', w: '#fef3c7' } }
@@ -189,7 +195,7 @@ export const PET_NAME = 'Bori the Shiba'
 export const DUNGEONS: DungeonDef[] = [
   {
     id: 'bedroom', name: "Protagonist's Bedroom", icon: '🛏️', level: 0, highRisk: false, tutorial: true,
-    backdrop: 'from-indigo-950 via-slate-900 to-amber-950', decor: '🪟 🖥️ 🛏️ 📚', blurb: 'Where it all begins. Again.',
+    backdrop: 'from-indigo-950 via-slate-900 to-amber-950', scene: 'Generic_Home_1', decor: '🪟 🖥️ 🛏️ 📚', blurb: 'Where it all begins. Again.',
     enemies: [], guardian: 'zombie',
     objects: [
       { id: 'desk', label: 'Desk', icon: '🗄️', container: 'drawer', x: 18, y: 58, fixed: ['bat', 'energy'] },
@@ -199,7 +205,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'hospital', name: 'General Hospital', icon: '🏥', level: 1, highRisk: false,
-    backdrop: 'from-teal-950 via-slate-900 to-emerald-950', decor: '🚑 💉 🛏️ 🩺', blurb: 'Patients who never left.',
+    backdrop: 'from-teal-950 via-slate-900 to-emerald-950', scene: 'Museum_room_4', decor: '🚑 💉 🛏️ 🩺', blurb: 'Patients who never left.',
     enemies: ['zombie', 'orderly'], guardian: 'orderly',
     objects: [
       { id: 'kit', label: 'First-Aid Kit', icon: '🧰', container: 'firstaid', x: 16, y: 55 },
@@ -210,7 +216,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'police', name: 'Police Precinct', icon: '🚓', level: 2, highRisk: false,
-    backdrop: 'from-blue-950 via-slate-900 to-slate-950', decor: '🚨 📁 🔦 🚔', blurb: 'Who polices the police?',
+    backdrop: 'from-blue-950 via-slate-900 to-slate-950', scene: 'Shooting_Range_Design', decor: '🚨 📁 🔦 🚔', blurb: 'Who polices the police?',
     enemies: ['cop', 'riotdrone'], guardian: 'cop',
     objects: [
       { id: 'evidence', label: 'Evidence Cabinet', icon: '🗃️', container: 'cabinet', x: 14, y: 50 },
@@ -221,7 +227,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'lab', name: 'Underground Lab', icon: '🧪', level: 3, highRisk: false,
-    backdrop: 'from-violet-950 via-slate-950 to-fuchsia-950', decor: '🧫 🧬 ⚗️ 🔬', blurb: 'Experiments gone loose.',
+    backdrop: 'from-violet-950 via-slate-950 to-fuchsia-950', scene: 'Tv_Studio_Design', decor: '🧫 🧬 ⚗️ 🔬', blurb: 'Experiments gone loose.',
     enemies: ['mutant', 'labdrone'], guardian: 'mutant',
     objects: [
       { id: 'specimen', label: 'Specimen Cabinet', icon: '🗃️', container: 'cabinet', x: 18, y: 50 },
@@ -232,7 +238,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'ruins', name: 'Financial Ruins', icon: '🏦', level: 3, highRisk: false,
-    backdrop: 'from-amber-950 via-stone-900 to-slate-950', decor: '📉 💸 🏚️ 💼', blurb: 'The market crashed. Literally.',
+    backdrop: 'from-amber-950 via-stone-900 to-slate-950', scene: 'Condominium_Design', decor: '📉 💸 🏚️ 💼', blurb: 'The market crashed. Literally.',
     enemies: ['shark', 'wraith'], guardian: 'shark',
     objects: [
       { id: 'vault', label: 'Bank Vault', icon: '🔐', container: 'vault', x: 16, y: 48 },
@@ -243,7 +249,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'military', name: 'Military Base', icon: '🪖', level: 5, highRisk: true,
-    backdrop: 'from-lime-950 via-stone-900 to-zinc-950', decor: '🚁 💣 📡 🛡️', blurb: 'HIGH RISK — Mythic drops possible.',
+    backdrop: 'from-lime-950 via-stone-900 to-zinc-950', scene: 'Gym', decor: '🚁 💣 📡 🛡️', blurb: 'HIGH RISK — Mythic drops possible.',
     enemies: ['soldier', 'mech'], guardian: 'mech',
     objects: [
       { id: 'armory', label: 'Armory Cabinet', icon: '🗃️', container: 'cabinet', x: 15, y: 50 },
@@ -254,7 +260,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'biolab', name: 'Bio Lab', icon: '☣️', level: 5, highRisk: true,
-    backdrop: 'from-green-950 via-zinc-950 to-lime-950', decor: '☣️ 🧪 🦠 🧯', blurb: 'HIGH RISK — Mythic drops possible.',
+    backdrop: 'from-green-950 via-zinc-950 to-lime-950', scene: 'Ice_Cream_Shop_Design', decor: '☣️ 🧪 🦠 🧯', blurb: 'HIGH RISK — Mythic drops possible.',
     enemies: ['biomutant', 'hazmat'], guardian: 'biomutant',
     objects: [
       { id: 'kit', label: 'Decon Kit', icon: '🧰', container: 'firstaid', x: 18, y: 58 },
@@ -265,7 +271,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'area51', name: 'Area 51', icon: '👽', level: 6, highRisk: true,
-    backdrop: 'from-slate-950 via-emerald-950 to-black', decor: '🛸 👽 📡 🌵', blurb: 'HIGH RISK — Mythic drops possible.',
+    backdrop: 'from-slate-950 via-emerald-950 to-black', scene: 'Museum_room_1', decor: '🛸 👽 📡 🌵', blurb: 'HIGH RISK — Mythic drops possible.',
     enemies: ['grey', 'saucer'], guardian: 'saucer',
     objects: [
       { id: 'hangar', label: 'Hangar Cabinet', icon: '🗃️', container: 'cabinet', x: 14, y: 52 },
@@ -276,7 +282,7 @@ export const DUNGEONS: DungeonDef[] = [
   },
   {
     id: 'fortress', name: "World Dictator's Secret Fortress", icon: '🏯', level: 7, highRisk: true, boss: true,
-    backdrop: 'from-red-950 via-black to-rose-950', decor: '🏯 🚩 🔥 👁️', blurb: 'The final stronghold.',
+    backdrop: 'from-red-950 via-black to-rose-950', scene: 'Museum_entrance', decor: '🏯 🚩 🔥 👁️', blurb: 'The final stronghold.',
     enemies: ['guard'], guardian: 'dictator',
     objects: [],
   },

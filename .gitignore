@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Licensed LimeZu art: keep local only (do not redistribute)
+public/assets/sprites/
+public/assets/game/

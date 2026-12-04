@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import Sparks from './Sparks'
 import type { CompanionState, ContainerInstance, PetState, Slots } from '../types/game'
-import { RARITY_STYLE, itemStatLine, pct } from '../utils/ui'
+import { RARITY_STYLE, itemStatLine, pct, rarityFrame } from '../utils/ui'
 import { ITEM_MAP } from '../data/modernData'
 import { planMerge, rarityIndex, sfx } from '../utils/engine'
 
@@ -19,6 +20,7 @@ interface Props {
 }
 
 const CELL = 64
+// Corpse grids (1×4 humanoid, 2×2 monster) reuse the same modal.
 
 export default function LootGridModal(p: Props) {
   const { container: c } = p
@@ -27,28 +29,35 @@ export default function LootGridModal(p: Props) {
   const [sel, setSel] = useState<number | null>(null)
   const [mergeTarget, setMergeTarget] = useState<number | null>(null)
   const count = useRef(c.revealed ? total : 0)
-  const played = useRef(false)
+  const slotsRef = useRef(c.slots)
+  useEffect(() => { slotsRef.current = c.slots }, [c.slots])
   const { onRevealed } = p
 
+  // Sequential search: 0.85–1.1s per slot, 1.35s for Unique+ (telegraphed with sparks + rising synth).
   useEffect(() => {
     if (count.current >= total) return
-    const rare = c.slots.some((s) => s && rarityIndex(ITEM_MAP[s.defId].rarity) >= 2)
-    if (rare && !played.current) { played.current = true; sfx.buildup(Math.min(3, total * 0.35)) }
-    const id = window.setInterval(() => {
+    let timer = 0
+    let alive = true
+    const step = () => {
       const i = count.current
-      if (i >= total) { window.clearInterval(id); return }
-      const it = c.slots[i]
-      if (it) {
-        const r = rarityIndex(ITEM_MAP[it.defId].rarity)
+      if (!alive) return
+      if (i >= total) { onRevealed(); return }
+      const it = slotsRef.current[i]
+      const r = it ? rarityIndex(ITEM_MAP[it.defId].rarity) : -1
+      const dur = r >= 2 ? 1350 : 850 + Math.random() * 250
+      if (r >= 2) sfx.buildup(dur / 1000)
+      timer = window.setTimeout(() => {
+        if (!alive) return
         if (r >= 2) sfx.chime(r)
-        else sfx.click()
-      }
-      count.current = i + 1
-      setShown(i + 1)
-      if (i + 1 >= total) { window.clearInterval(id); onRevealed() }
-    }, 350)
-    return () => window.clearInterval(id)
-  }, [c.id, c.slots, total, onRevealed])
+        else if (r >= 0) sfx.click()
+        count.current = i + 1
+        setShown(i + 1)
+        step()
+      }, dur)
+    }
+    step()
+    return () => { alive = false; window.clearTimeout(timer) }
+  }, [c.id, total, onRevealed])
 
   const selItem = sel !== null ? c.slots[sel] : null
   const selDef = selItem ? ITEM_MAP[selItem.defId] : null
@@ -63,22 +72,28 @@ export default function LootGridModal(p: Props) {
       <div className="flex max-h-[92vh] gap-4 rounded-xl border border-cyan-500/50 bg-slate-900 p-4 shadow-[0_0_40px_rgba(34,211,238,0.25)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex flex-col items-center gap-2">
           <div className="text-sm font-bold tracking-wide text-cyan-300">{c.label} <span className="text-slate-500">{c.cols}×{c.rows}</span></div>
-          <div className="text-[10px] uppercase text-slate-500">{c.table === 'secret' ? '★ Secret Room odds' : c.table === 'highRisk' ? 'High-Risk odds' : 'Standard odds'}</div>
+          <div className="text-[10px] uppercase text-slate-500">{c.table === 'secret' ? '★ Secret Room odds' : c.table === 'highRisk' ? 'High-Risk odds' : 'Standard odds'} · {Math.min(shown, total)}/{total} searched</div>
           <div className="grid gap-1 rounded bg-slate-950 p-2" style={{ gridTemplateColumns: `repeat(${c.cols}, ${CELL}px)` }}>
             {c.slots.map((s, i) => {
               const d = s ? ITEM_MAP[s.defId] : null
               const hidden = i >= shown
-              const hot = d && rarityIndex(d.rarity) >= 2
-              const st = d ? RARITY_STYLE[d.rarity] : null
+              const active = hidden && i === shown
+              const hot = !!d && rarityIndex(d.rarity) >= 2
+              const telegraph = active && hot && d
               return (
                 <button key={i} onClick={() => pick(i)}
                   onContextMenu={(e) => { e.preventDefault(); if (!hidden && d?.category === 'consumable') p.onUse(i) }}
-                  className={`relative flex items-center justify-center rounded border-2 text-3xl transition
-                    ${hidden ? (hot ? (d.rarity === 'unique' ? 'border-purple-400 text-purple-400 animate-sparkle' : 'border-amber-300 text-amber-300 animate-sparkle') : 'border-slate-700') : st ? `${st.border} ${st.bg}` : 'border-slate-800 bg-slate-900/50'}
+                  className={`relative flex items-center justify-center overflow-visible rounded border-2 text-3xl transition-colors duration-300
+                    ${telegraph ? (d.rarity === 'unique' ? 'border-purple-400 text-purple-400 animate-sparkle shadow-[inset_0_0_18px_rgba(192,132,252,0.9)]' : 'border-amber-300 text-amber-300 animate-sparkle shadow-[inset_0_0_20px_rgba(251,191,36,0.95)]')
+                      : hidden ? (active ? 'border-cyan-500/70 bg-cyan-950/30' : 'border-slate-700 bg-slate-900/60')
+                      : d ? rarityFrame(d.rarity) : 'border-slate-800 bg-slate-900/50'}
                     ${sel === i ? 'ring-2 ring-white' : ''}`}
                   style={{ width: CELL, height: CELL }}>
-                  {hidden ? <span className="inline-block animate-spin text-2xl [animation-duration:1.2s]">🔍</span>
-                    : d ? <span className={d.rarity === 'mythic' ? 'animate-pulse' : ''}>{d.icon}</span> : <span className="text-xs text-slate-700">empty</span>}
+                  {hidden ? (
+                    <span className={`orbit-glass inline-block text-xl ${active ? 'fast' : 'opacity-40'}`}>🔍</span>
+                  ) : d ? <span className={`animate-pop ${d.rarity === 'mythic' ? 'animate-pulse' : ''}`}>{d.icon}</span> : <span className="text-xs text-slate-700">empty</span>}
+                  {telegraph && <Sparks rarity={d.rarity} intense />}
+                  {!hidden && d && <Sparks rarity={d.rarity} />}
                   {!hidden && s && s.plus > 0 && <span className="absolute right-0.5 top-0 text-[10px] text-amber-300">+{s.plus}</span>}
                 </button>
               )
@@ -123,7 +138,7 @@ export default function LootGridModal(p: Props) {
               const ok = !!(d && selDef && planMerge(selDef, d))
               return (
                 <button key={i} disabled={!ok} onClick={() => setMergeTarget(i)}
-                  className={`flex h-10 w-10 items-center justify-center rounded border text-xl ${d ? RARITY_STYLE[d.rarity].border : 'border-slate-800'}
+                  className={`relative flex h-10 w-10 items-center justify-center rounded border text-xl ${d ? `${RARITY_STYLE[d.rarity].border} ${RARITY_STYLE[d.rarity].glow}` : 'border-slate-800'}
                     ${ok ? 'animate-pulse ring-2 ring-fuchsia-400' : 'opacity-60'} ${mergeTarget === i ? 'bg-fuchsia-900' : 'bg-slate-950'}`}>
                   {d?.icon}
                 </button>

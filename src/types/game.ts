@@ -20,7 +20,7 @@ export type OutcomeTier = 'critSuccess' | 'success' | 'normal' | 'fail' | 'critF
 
 export type DropTableId = 'standard' | 'highRisk' | 'secret'
 
-export type ContainerKind = 'clothes' | 'pouch' | 'backpack' | 'drawer' | 'firstaid' | 'cabinet' | 'vault'
+export type ContainerKind = 'clothes' | 'pouch' | 'backpack' | 'drawer' | 'firstaid' | 'cabinet' | 'vault' | 'corpseHuman' | 'corpseMonster'
 
 export type EndingId = 'bad' | 'normal' | 'corruption' | 'meta'
 
@@ -58,6 +58,8 @@ export interface SpriteDef {
   base: SpriteBase
   palette: Palette
   overlays?: OverlayKey[]
+  /** 48x48 LimeZu character sheet key (public/assets/game/characters/<key>.png) */
+  sheet?: string
 }
 
 // ─── Items ─────────────────────────────────────────────────────────────────────
@@ -141,6 +143,8 @@ export interface DungeonDef {
   boss?: boolean
   tutorial?: boolean
   backdrop: string
+  /** 48x48 LimeZu scene preview (public/assets/game/backdrops/<key>.png) */
+  scene?: string
   decor: string
   blurb: string
   enemies: string[]
@@ -175,13 +179,6 @@ export interface EncounterCard {
   effects: Partial<Record<OutcomeTier, Effect[]>>
   /** Restrict to these dungeons */
   dungeons?: string[]
-}
-
-export interface Synergy {
-  mult: number
-  matched: ActionSymbol | null
-  count: number
-  bonus: string | null
 }
 
 export interface CheckResult {
@@ -243,6 +240,7 @@ export interface Hero {
   mp: number
   badges: Badge[]
   palette: Palette
+  sheet: string
 }
 
 // ─── Combat ────────────────────────────────────────────────────────────────────
@@ -259,6 +257,10 @@ export interface CombatEnemy {
   stunned: number
   sprite: SpriteDef
   boss: boolean
+  /** Telegraphed heavy strike lands on the enemy's next action */
+  charging: boolean
+  guarding: boolean
+  enraged: boolean
 }
 
 export interface CombatState {
@@ -311,9 +313,7 @@ export interface DungeonRun {
   entryDice: number[] | null
   containers: Record<string, ContainerInstance>
   looted: string[]
-  symbols: ActionSymbol[] | null
   cards: EncounterCard[] | null
-  synergy: Synergy | null
   lastResult: { card: EncounterCard; check: CheckResult; lines: string[] } | null
   scoutBoost: boolean
 }
@@ -330,6 +330,8 @@ export interface GameState {
   dungeon: DungeonRun | null
   combat: CombatState | null
   openContainer: ContainerInstance | null
+  /** Corpse grids waiting to be opened after a fight */
+  lootQueue: ContainerInstance[]
   log: string[]
   offerSeen: boolean
   cleansedCurse: boolean

@@ -1,6 +1,6 @@
 import type {
   ActionSymbol, CheckResult, DropTableId, Element, Grade, ItemCategory, ItemDef, ItemInstance,
-  OutcomeTier, Rarity, StatValue, Synergy,
+  OutcomeTier, Rarity, StatValue,
 } from '../types/game'
 
 // ─── Seeded RNG (mulberry32) ───────────────────────────────────────────────────
@@ -71,18 +71,22 @@ export function rollEntry(cracked: boolean, r: Rng = rng) {
   return d
 }
 
+/**
+ * Post-selection 3D6 resolution.
+ * A natural 666 is always a Critical Success and a natural 111 always a Critical Fail;
+ * otherwise the stat/LUK-modified total lands on Success / Normal / Fail.
+ */
 export function rollCheck(statPower: number, dc: number, lukPower: number, r: Rng = rng): CheckResult {
   const dice = roll3d6(r)
   const sum = dice[0] + dice[1] + dice[2]
   const mod = Math.round(Math.log2(Math.max(statPower, 0.25)) * 1.5 + Math.log2(Math.max(lukPower, 0.25)) * 0.5)
   const total = sum + mod
   let tier: OutcomeTier
-  if (sum === 18 || total >= dc + 6) tier = 'critSuccess'
+  if (sum === 18) tier = 'critSuccess'
   else if (sum === 3) tier = 'critFail'
   else if (total >= dc) tier = 'success'
   else if (total >= dc - 3) tier = 'normal'
-  else if (total >= dc - 7) tier = 'fail'
-  else tier = 'critFail'
+  else tier = 'fail'
   return { dice, mod, total, dc, tier }
 }
 
@@ -93,7 +97,7 @@ export const OUTCOME_COLOR: Record<OutcomeTier, string> = {
   critSuccess: 'text-amber-300', success: 'text-emerald-300', normal: 'text-slate-200', fail: 'text-orange-300', critFail: 'text-red-400',
 }
 
-// ─── Action symbols & TFT-style synergy ────────────────────────────────────────
+// ─── Action symbols & encounter draw ────────────────────────────────────────
 
 export const SYMBOLS: ActionSymbol[] = ['scout', 'move', 'rest', 'train', 'combat']
 export const SYMBOL_META: Record<ActionSymbol, { icon: string; label: string }> = {
@@ -104,25 +108,16 @@ export const SYMBOL_META: Record<ActionSymbol, { icon: string; label: string }> 
   combat: { icon: '⚔️', label: 'Combat' },
 }
 
-export const rollSymbols = (r: Rng = rng): ActionSymbol[] => [r.pick(SYMBOLS), r.pick(SYMBOLS), r.pick(SYMBOLS)]
-
-const TRIPLE_BONUS: Record<ActionSymbol, string> = {
-  scout: 'Eagle Eye: room fully revealed + loot luck',
-  move: 'Shortcut: skip ahead one room',
-  rest: 'Deep Sleep: full HP/MP restore',
-  train: 'Breakthrough: stat XP doubled',
-  combat: 'Bloodlust: preemptive crit next fight',
-}
-
-export function evaluateSynergy(symbols: ActionSymbol[]): Synergy {
-  const counts = new Map<ActionSymbol, number>()
-  symbols.forEach((s) => counts.set(s, (counts.get(s) ?? 0) + 1))
-  let best: ActionSymbol | null = null
-  let n = 1
-  counts.forEach((c, s) => { if (c > n) { n = c; best = s } })
-  if (n === 3 && best) return { mult: 2, matched: best, count: 3, bonus: TRIPLE_BONUS[best as ActionSymbol] }
-  if (n === 2 && best) return { mult: 1.5, matched: best, count: 2, bonus: null }
-  return { mult: 1, matched: null, count: 1, bonus: null }
+/** Draw 3 encounter cards with distinct action symbols where possible. */
+export function drawCards<T extends { id: string; symbol: ActionSymbol }>(pool: T[], r: Rng = rng): T[] {
+  const symbols = [...SYMBOLS].sort(() => r.next() - 0.5).slice(0, 3)
+  const used = new Set<string>()
+  return symbols.map((s) => {
+    const c = pool.filter((x) => x.symbol === s && !used.has(x.id))
+    const pick = r.pick(c.length ? c : pool.filter((x) => !used.has(x.id)))
+    used.add(pick.id)
+    return pick
+  })
 }
 
 // ─── Drop tables (with LUCK cap) ───────────────────────────────────────────────
