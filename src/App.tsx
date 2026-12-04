@@ -32,8 +32,17 @@ function loadJson<T extends object>(k: string, fb: T): T {
   try { const v = localStorage.getItem(k); return v ? { ...fb, ...(JSON.parse(v) as Partial<T>) } : fb } catch { return fb }
 }
 const saveJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage full or blocked */ } }
-const loadLegacy = () => loadJson<LegacyData>(KEY.legacy, { heroes: [], lostPetItems: [], liberator: false })
-const loadComp = () => loadJson<CompendiumData>(KEY.comp, { items: [], enemies: [], endings: [] })
+const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
+/** Older or hand-edited saves may hold the wrong shapes; coerce them so a bad save can never block mount. */
+const loadLegacy = (): LegacyData => {
+  const l = loadJson<LegacyData>(KEY.legacy, { heroes: [], lostPetItems: [], liberator: false })
+  const heroes = arr<LegacyData['heroes'][number]>(l.heroes).filter((h) => h && typeof h.name === 'string' && STAT_KEYS.includes(h.bestStat))
+  return { heroes, lostPetItems: arr<string>(l.lostPetItems).filter((i) => typeof i === 'string' && !!ITEM_MAP[i]), liberator: l.liberator === true }
+}
+const loadComp = (): CompendiumData => {
+  const c = loadJson<CompendiumData>(KEY.comp, { items: [], enemies: [], endings: [] })
+  return { items: arr<string>(c.items), enemies: arr<string>(c.enemies), endings: arr<EndingId>(c.endings) }
+}
 const loadRerolls = () => { try { return Number(localStorage.getItem(KEY.rerolls) ?? 0) || 0 } catch { return 0 } }
 const saveRerolls = (n: number) => { try { localStorage.setItem(KEY.rerolls, String(n)) } catch { /* ignore */ } }
 
@@ -144,7 +153,15 @@ function createLife(): GameState {
   return g
 }
 
-const INITIAL = createLife()
+function safeCreateLife(): GameState {
+  try { return createLife() } catch (e) {
+    console.warn('[Multi-Life] save data unreadable, starting fresh', e)
+    try { Object.values(KEY).forEach((k) => localStorage.removeItem(k)) } catch { /* storage blocked */ }
+    return createLife()
+  }
+}
+
+const INITIAL = safeCreateLife()
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Sprites
@@ -431,7 +448,7 @@ export default function App() {
 
   // ── Life management ─────────────────────────────────────────────────────────
   const newLife = () => {
-    const life = createLife()
+    const life = safeCreateLife()
     gRef.current = life
     setG(life)
     setInvSel(null)

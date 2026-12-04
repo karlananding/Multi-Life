@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Never scan the raw licensed sprite packs for class names */
+@source not "../public/assets/sprites";
+@source not "../raw_assets";
+
 /* Pixel art: never smooth sprites when scaling. Use integer scale factors. */
 @utility pixelated {
   image-rendering: pixelated;

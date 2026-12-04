@@ -2,7 +2,18 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+// Licensed raw sprite packs (tens of thousands of files) live under public/assets/sprites and
+// raw_assets locally. Keep Vite's file watcher and dependency scanner out of them, otherwise the
+// dev server can stall on first load (blank page, no error) while it crawls every folder.
+const HEAVY_ASSET_DIRS = ['**/public/assets/sprites/**', '**/raw_assets/**']
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
+  server: {
+    watch: { ignored: HEAVY_ASSET_DIRS },
+  },
 })
