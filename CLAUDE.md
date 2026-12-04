@@ -10,6 +10,18 @@ The game is a **deterministic, JSON rule-based TRPG roguelike**. All game logic 
 JSON rule data and seeded randomness in the client. There are **zero runtime calls to external
 LLM APIs** (or any other AI service) — do not add any.
 
+## Game rules at a glance
+
+Full reference: `docs/GAME_DESIGN_BIBLE.md` (keep it in sync with rule changes).
+
+- **Hub expedition selection is a dice-rolled 3-card choice in the center stage** (no dungeon list):
+  roll 3D6 → `drawDungeonCards` deals 3 Dungeon Cards weighted by the roll and progress (High-Risk zones
+  only from expedition 3 on 12+/16+, triples add an 🌀 Anomaly). Each card shows name, risk glow, 7 Turns,
+  loot/stat focus and a hazard warning. Rerolling the cards spends 1 of the next dungeon's 3 rerolls.
+- Loot: per-item drop tables in `engine.ts` (`DROP_TABLES`); LUCK is a linear multiplicative weight
+  factor (1.0× at F → 3.2× cap at S+) applied in `adjustedTable` only. Standard rooms ≈ Common 53.5% / Rare 23%.
+- Left panel must fit 100vh at 1080p/900p with no vertical scrollbar (relics are a 1×3 column beside the equipment doll).
+
 ## Asset Pipeline
 
 1. Edit source art in `raw_assets/**/*.aseprite` (or `.ase`), e.g. `raw_assets/characters/hero.aseprite`.
@@ -48,6 +60,7 @@ deployment on **Vercel** (`npm run build`, output `dist/`).
 raw_assets/          Aseprite source files (characters/, items/, tiles/)
 public/assets/       Exported sprite sheets (.png) + data (.json) — committed
 scripts/             Tooling (export-aseprite.js)
+docs/                GAME_DESIGN_BIBLE.md (rules, drop tables, hub 3-card selection)
 src/                 React + TypeScript app (main.tsx, App.tsx, index.css)
 index.html           Vite entry
 vite.config.ts       Vite config (React + Tailwind plugins)

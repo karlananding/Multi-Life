@@ -14,7 +14,7 @@ import { RARITY_STYLE } from '../utils/ui'
 import {
   type Fx, BLESSING_CHANCE, CONTAINER_POOL, PARTY_MAX, addObject, clearTempCurses, tickCurses, withAbility, bagCap, addToBag, addXp, adoptPet, applyConsumable, bless, cleanseDeep, buildCombat, companionFalls,
   curse, defOf, derive, descendantOf, firstFree, genContainer, genRoom, giveItem, hasPerk, holdingContainer, injure, killPet,
-  lightObjects, log, makeRun, pad, recruit, statUp,
+  lightObjects, log, makeRun, pad, recruit, statUp, drawDungeonCards, REROLLS_PER_DUNGEON,
 } from './rules'
 import { STAT_KEYS, editLegacy, loadComp, loadLegacy, markSeen, saveComp, saveRerolls } from './persist'
 
@@ -29,14 +29,46 @@ function startExpeditions(d: D) {
   leaveRoom(d)
   d.phase = 'hub'
   d.dungeon = null
+  d.dungeonDraw = null
   log(d, 'The city has fallen to the World Dictator. Five expeditions remain before the final assault.')
+}
+
+/** Hub step 1: roll 3D6 in the center stage — the roll (and your progress) deals 3 expedition cards. */
+function rollDungeonCards(d: D, fx: Fx[]) {
+  if (d.phase !== 'hub' || d.runsLeft <= 0 || d.dungeonDraw) return
+  dealDungeonDraw(d, fx, 0)
+}
+
+/** Reroll the 3 expedition cards: spends 1 of the next dungeon's 3 rerolls. */
+function rerollDungeonCards(d: D, fx: Fx[]) {
+  const draw = d.dungeonDraw
+  if (d.phase !== 'hub' || !draw || draw.spent >= REROLLS_PER_DUNGEON) return
+  dealDungeonDraw(d, fx, draw.spent + 1)
+  log(d, `🎲 Rerolled the expedition cards (${REROLLS_PER_DUNGEON - draw.spent - 1}/${REROLLS_PER_DUNGEON} rerolls left for the next dungeon).`)
+}
+
+function dealDungeonDraw(d: D, fx: Fx[], spent: number) {
+  const dice = [rng.d6(), rng.d6(), rng.d6()]
+  const cards = drawDungeonCards(5 - d.runsLeft, dice)
+  d.dungeonDraw = { dice, cards, spent, rollId: (d.dungeonDraw?.rollId ?? 0) + 1 }
+  d.lastDice = dice
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+  const triple = dice[0] === dice[1] && dice[1] === dice[2]
+  if (triple) { fx.push({ kind: 'toast', text: `🌀 ${dice.join('-')} — an Anomaly appears!`, cls: 'text-fuchsia-300' }); sfx.jackpot() }
+  log(d, `🗺️ Expedition roll ${dice.join('-')} (${dice[0] + dice[1] + dice[2]}): ${cards.map((c) => `${c.anomaly ? '🌀 ' : ''}${DUNGEON_MAP[c.id].name}`).join(' · ')}`)
 }
 
 function chooseDungeon(d: D, _fx: Fx[], id: string) {
   const dun = DUNGEON_MAP[id]
   if (!dun || dun.tutorial) return
   if (!!dun.boss !== (d.runsLeft <= 0)) return
+  // Only the 3 dice-drawn cards can be entered (the Fortress is the lone option once expeditions run out)
+  const pick = dun.boss ? null : d.dungeonDraw?.cards.find((c) => c.id === id)
+  if (!dun.boss && !pick) return
   d.dungeon = makeRun(id)
+  d.dungeon.rerollsLeft = Math.max(0, REROLLS_PER_DUNGEON - (d.dungeonDraw?.spent ?? 0))
+  if (pick?.anomaly) { d.dungeon.anomaly = true; d.dungeon.danger = 1; d.dungeon.lootBoost = true }
   if (hasPerk(d, 'gambler')) d.dungeon.rerollsLeft += 1
   d.merchant = null
   if (dun.boss) {
@@ -79,6 +111,7 @@ function enterDungeon(d: D) {
   const run = d.dungeon
   if (!run?.entryDice) return
   d.phase = 'explore'
+  d.dungeonDraw = null
   run.room = genRoom(d)
   run.stage = 'roll'
   log(d, `Entered ${DUNGEON_MAP[run.id].name}. ${run.maxSteps} rooms to the exit.`)
@@ -668,6 +701,7 @@ function completeRun(d: D, fx: Fx[], cleared: boolean) {
   leaveRoom(d)
   clearTempCurses(d)
   d.townVisited = false
+  d.dungeonDraw = null
   d.runsLeft -= 1
   d.dungeon = null
   d.combat = null
@@ -1456,7 +1490,7 @@ function closeLoot(d: D) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const ACTIONS = {
-  startExpeditions, chooseDungeon, backToHub, rollEntryDice, enterDungeon,
+  startExpeditions, rollDungeonCards, rerollDungeonCards, chooseDungeon, backToHub, rollEntryDice, enterDungeon,
   rollNodeDice, swapCompanionDie, pushLuck, confirmDice, chooseCard, nextNode, chooseRoute, rollRouteOff, finishRollOff, choosePerk,
   buyItem, sellItem, closeMerchant, extractEarly, confrontGuardian,
   toggleHold, rerollCombat, executeTurn, setTarget,

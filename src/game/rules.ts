@@ -1,5 +1,5 @@
 import type {
-  Badge, CombatEnemy, CombatState, CompanionAbility, CompanionState, ContainerInstance, ContainerKind, DropTableId, DungeonRun, Element,
+  Badge, CombatEnemy, CombatState, CompanionAbility, CompanionState, ContainerInstance, ContainerKind, DropTableId, DungeonCardPick, DungeonRun, Element,
   GameState, Hero, ItemDef, ItemInstance, Palette, PerkId, Rarity, RelicEffect, RoomObject, Slots, SpriteDef, StatBlock, StatKey,
 } from '../types/game'
 import {
@@ -7,8 +7,8 @@ import {
   rollRarity, sfx, tierPower, uid,
 } from '../utils/engine'
 import {
-  COMPENDIUM_SETS, CONTAINERS, DESCENDANT_SHEET, DUNGEON_MAP, ENEMY_MAP, HERO_NAMES, HERO_PALETTES, HERO_SHEETS, HOMAGE_HEROES,
-  ITEM_MAP, LOOT_POOL, MYTHIC_BOX_CHANCE, OVERLAY_DEFAULT, OVERLAY_GRIDS, PET_NAME, RECRUIT_NAMES, RECRUIT_SHEETS, SPRITE_GRIDS,
+  COMPENDIUM_SETS, CONTAINERS, DESCENDANT_SHEET, DUNGEONS, DUNGEON_MAP, ENEMY_MAP, HERO_NAMES, HERO_PALETTES, HERO_SHEETS, HOMAGE_HEROES,
+  ITEM_MAP, LOOT_POOL, MYTHIC_BOX_CHANCE, STD_RARE_SAFE_CHANCE, OVERLAY_DEFAULT, OVERLAY_GRIDS, PET_NAME, RECRUIT_NAMES, RECRUIT_SHEETS, SPRITE_GRIDS,
   TUTORIAL_ROOM,
 } from '../data/modernData'
 import type { SpriteLayer } from '../components/PixelSprite'
@@ -188,6 +188,38 @@ export function makeRun(id: string): DungeonRun {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// Hub: dice-rolled 3-card expedition draw
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * 3D6 + progress → 3 expedition cards. Standard zones are weighted toward the level that suits your progress
+ * (high rolls lean deeper). High-Risk zones (Military Base, Bio Lab, Area 51) only appear from expedition 3:
+ * one card on 12+, two on 16+ (the final expedition needs only 9+). Any triple turns one card into an Anomaly;
+ * 6-6-6 lets that Anomaly be a High-Risk zone even early.
+ */
+export function drawDungeonCards(runsDone: number, dice: number[]): DungeonCardPick[] {
+  const sum = dice.reduce((a, b) => a + b, 0)
+  const triple = dice.length === 3 && dice[0] === dice[1] && dice[1] === dice[2]
+  const std = DUNGEONS.filter((x) => !x.tutorial && !x.boss && !x.highRisk)
+  const hr = DUNGEONS.filter((x) => !x.tutorial && !x.boss && x.highRisk)
+  const hrSlots = runsDone < 2 ? 0 : sum >= 16 ? 2 : sum >= (runsDone >= 4 ? 9 : 12) ? 1 : 0
+  const picks: DungeonCardPick[] = rng.shuffle(hr).slice(0, hrSlots).map((x) => ({ id: x.id, anomaly: false }))
+  const target = 1 + 0.6 * runsDone + (sum - 10.5) / 6
+  const pool = [...std]
+  while (picks.length < 3 && pool.length) {
+    const p = rng.weighted(pool, (x) => Math.exp(-Math.abs(x.level - target)))
+    pool.splice(pool.indexOf(p), 1)
+    picks.push({ id: p.id, anomaly: false })
+  }
+  if (triple) {
+    const rest = hr.filter((x) => !picks.some((p) => p.id === x.id))
+    if (dice[0] === 6 && rest.length) picks[picks.length - 1] = { id: rng.pick(rest).id, anomaly: true }
+    else { const i = picks.findIndex((p) => !DUNGEON_MAP[p.id].highRisk); picks[i >= 0 ? i : 0].anomaly = true }
+  }
+  return picks.sort((a, b) => DUNGEON_MAP[a.id].level - DUNGEON_MAP[b.id].level)
+}
+
 function tutorialRoom(): RoomObject[] {
   return TUTORIAL_ROOM.map((o) => ({ ...o, lit: true, container: null }))
 }
@@ -257,10 +289,13 @@ export function genContainer(d: GameState, kind: ContainerKind, opts: { fixed?: 
   else {
     const fill = opts.fill ?? FILL[kind] ?? 0.55
     const transmute = d.party.some((m) => m.hp > 0 && m.ability === 'transmuter')
+    const focus = d.dungeon ? DUNGEON_MAP[d.dungeon.id]?.focus?.cats : undefined
     const roll = () => {
       let r = rollRarity(table, luck)
       if (opts.minRare && r === 'common') r = 'rare'
       let def = rollItemOfRarity(CONTAINER_POOL, r)
+      // Dungeon loot focus: 30% of drops re-picked from the focus categories at exactly the same rarity
+      if (focus && rng.chance(0.3)) { const c = CONTAINER_POOL.filter((p) => p.rarity === r && focus.includes(p.category)); if (c.length) def = rng.pick(c) }
       // Tier Transmuter: equipment drops arrive one rarity step higher (up to Mythic)
       if (transmute && EQUIPMENT_CATS.includes(def.category) && r !== 'mythic') def = rollItemOfRarity(CONTAINER_POOL, RARITIES[rarityIndex(r) + 1], rng, def.category)
       return makeItem(def.id)
@@ -286,6 +321,7 @@ export function genRoom(d: GameState): RoomObject[] {
     }
     return t
   })
+  if (!dun.highRisk && rng.chance(STD_RARE_SAFE_CHANCE)) templates[rng.int(0, templates.length - 1)] = { kind: 'rareSafe', label: 'Rare Safe', icon: '🧰' }
   if (rng.chance(MYTHIC_BOX_CHANCE)) templates.push({ kind: 'mythicBox', label: 'Mythic Box', icon: '🎁' })
   const objs: RoomObject[] = templates.map((t, i) => ({
     id: uid('o'), label: t.label, icon: t.icon, kind: t.kind, lit: false, container: null,
@@ -344,6 +380,8 @@ export function giveItem(d: GameState, it: ItemInstance, why = '') {
 
 export function addXp(d: GameState, k: StatKey, v: number) {
   const s = d.hero.stats[k]
+  // Dungeon stat focus: +25% XP for that stat while inside
+  if (v > 0 && d.dungeon && DUNGEON_MAP[d.dungeon.id]?.focus?.stat === k) v = Math.round(v * 1.25)
   s.xp += v
   while (s.xp >= 100 && s.tier < 20) { s.xp -= 100; s.tier += 1; log(d, `⬆️ ${k} ranked up to ${gradeOf(s.tier)}!`) }
   if (s.tier >= 20) s.xp = Math.min(s.xp, 99)

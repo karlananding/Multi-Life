@@ -1,8 +1,8 @@
 import type { GameState } from '../types/game'
 import type { Bound } from '../game/bind'
 import type { Derived } from '../game/rules'
-import { defOf } from '../game/rules'
-import { CARDS, CONTAINERS, DUNGEONS, DUNGEON_MAP, ENEMY_MAP, MODIFIERS } from '../data/modernData'
+import { DUNGEON_TURNS, REROLLS_PER_DUNGEON, defOf } from '../game/rules'
+import { CARDS, DUNGEON_MAP, MODIFIERS } from '../data/modernData'
 import { CURRENT_ERA, ERAS } from '../data/eras'
 import { FACE_META, OUTCOME_COLOR, OUTCOME_LABEL, SYMBOL_META, adjustedTable, RARITIES } from '../utils/engine'
 import { CARD_RARITY_STYLE, RARITY_STYLE, pct } from '../utils/ui'
@@ -39,7 +39,6 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
   )
 
   if (g.phase === 'hub') {
-    const runsDone = 5 - g.runsLeft
     return (
       <Panel title={g.runsLeft > 0 ? `Choose an expedition (${g.runsLeft} of 5 left)` : 'All expeditions spent — the Fortress awaits'}>
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
@@ -49,20 +48,9 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
           ))}
         </div>
         {g.runsLeft > 0 ? (
-          <div className="grid grid-cols-3 gap-2 xl:grid-cols-4">
-            {DUNGEONS.filter((d) => !d.tutorial && !d.boss).map((d) => {
-              const rec = d.level <= runsDone + 1 ? 'Suitable' : d.level <= runsDone + 3 ? 'Risky' : 'Deadly'
-              return (
-                <button key={d.id} onClick={() => act.chooseDungeon(d.id)}
-                  className={`flex flex-col rounded-lg border-2 bg-gradient-to-br p-2 text-left transition hover:-translate-y-0.5 hover:scale-[1.02] ${d.backdrop} ${d.highRisk ? 'border-red-600' : 'border-slate-600'}`}>
-                  <div className="flex items-center justify-between"><span className="text-3xl">{d.icon}</span><span className={`rounded px-1.5 text-xs font-bold ${rec === 'Suitable' ? 'bg-emerald-800' : rec === 'Risky' ? 'bg-amber-800' : 'bg-red-800'}`}>{rec}</span></div>
-                  <div className="text-base font-bold">{d.name}</div>
-                  <div className="text-xs text-slate-300">Lv {d.level} · {d.blurb}</div>
-                  <div className="mt-1 text-xs text-slate-400">Foes: {d.enemies.map((e) => ENEMY_MAP[e].name).join(', ')}</div>
-                  <div className="text-xs text-slate-400">Loot: {[...new Set(d.objectPool.map((o) => CONTAINERS[o.kind].label))].join(', ')}</div>
-                </button>
-              )
-            })}
+          <div className="text-sm text-slate-300">
+            <p>🎲 <b>Roll 3D6 in the stage</b> to draw <b>3 expedition cards</b>. Standard zones lean toward your progress (high rolls go deeper). <b className="text-red-300">High-Risk</b> zones (Military Base, Bio Lab, Area 51) join the draw from expedition 3 on a roll of 12+ (two on 16+); any triple turns a card into a <b className="text-fuchsia-300">🌀 Anomaly</b> (danger +1, loot luck ×1.25).</p>
+            <p className="mt-1 text-xs text-slate-400">Every expedition is {DUNGEON_TURNS} turns. Rerolling the cards spends one of the next dungeon's {REROLLS_PER_DUNGEON} dice rerolls{g.dungeonDraw ? ` — ${REROLLS_PER_DUNGEON - g.dungeonDraw.spent}/${REROLLS_PER_DUNGEON} left` : ''}.</p>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2">

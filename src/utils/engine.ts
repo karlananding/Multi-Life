@@ -173,11 +173,14 @@ export const rarityIndex = (r: Rarity) => RARITIES.indexOf(r)
 export const rarityAt = (i: number): Rarity => RARITIES[Math.max(0, Math.min(5, i))]
 
 export const DROP_TABLES: Record<DropTableId, Record<Rarity, number>> = {
-  // Base odds: Unique 7%, Legendary 4%, Mythic 0.5% → at LUCK S+ (×3.2): Mythic 1.6%, Legendary 12.8%
-  standard: { common: 60, rare: 20.5, epic: 8, unique: 7, legendary: 4, mythic: 0.5 },
-  rareSafe: { common: 0, rare: 56.3, epic: 25, unique: 10, legendary: 8, mythic: 0.7 },
+  // Per-item weights at LUCK F. A whole standard room (with its occasional Rare Safe) lands on the design
+  // table ≈ Common 53.5% · Rare 23% · Epic 14% · Unique 7% · Legendary 1% · Mythic 0.5%. LUCK multiplies the
+  // top weights (Legendary/Mythic ×L, Unique/Epic ×√L) and renormalises: S+ (×3.2) → Legendary 3.2% · Mythic 1.6%.
+  standard: { common: 56.5, rare: 21.5, epic: 14, unique: 6.5, legendary: 1, mythic: 0.5 },
+  // Rare Safe: no Commons, but still a sane Legendary weight (it shows up in ordinary rooms)
+  rareSafe: { common: 0, rare: 63, epic: 25, unique: 10.4, legendary: 1.2, mythic: 0.4 },
   // High-Risk dungeons (Military Base, Bio Lab, Area 51) roll every container here:
-  // Mythic 3.5% / Legendary 10% at F → 11.2% / 32% at LUCK S+
+  // Mythic 3.5% / Legendary 10% at F → 11.2% / 32% at LUCK S+. Only offered from expedition 3 (see DUNGEON_DRAW).
   highRarity: { common: 20, rare: 30, epic: 22.5, unique: 14, legendary: 10, mythic: 3.5 },
   // 666 Secret Room: Mythic 10%
   secret: { common: 0, rare: 22, epic: 25, unique: 25, legendary: 18, mythic: 10 },

@@ -193,7 +193,16 @@ export interface DungeonDef {
   guardian: string
   /** Weighted pool of containers rooms are furnished from */
   objectPool: ObjectTemplate[]
+  /** Primary loot focus (30% of drops re-picked from these categories at the same rarity) and stat focus (+25% XP) */
+  focus?: { cats: ItemCategory[]; stat: StatKey; label: string }
+  /** Hazard warning shown on the dungeon card */
+  hazard?: string
 }
+
+/** One of the 3 dice-drawn expedition cards in the hub. */
+export interface DungeonCardPick { id: string; anomaly: boolean }
+/** Hub expedition draw: the 3D6 roll, the 3 cards it dealt, and rerolls spent (taken from the next dungeon's 3). */
+export interface DungeonDraw { dice: number[]; cards: DungeonCardPick[]; spent: number; rollId: number }
 
 export interface DungeonModifier {
   id: string
@@ -493,6 +502,8 @@ export interface DungeonRun {
   nodesCleared: number
   /** Dice rerolls left this expedition (3 max; Unique+ potions restore them) */
   rerollsLeft: number
+  /** Anomaly expedition (hub triple): danger +1 and loot luck ×1.25 */
+  anomaly?: boolean
   /** Street Gambler: the free ±1 pip nudge has been spent this dungeon */
   nudgeUsed?: boolean
 }
@@ -555,4 +566,6 @@ export interface GameState {
   bossDefeated: boolean
   /** Town merchant already restocked for this hub visit */
   townVisited: boolean
+  /** Hub: dice-rolled 3-card expedition choice (null until rolled) */
+  dungeonDraw?: DungeonDraw | null
 }

@@ -10,6 +10,7 @@ import PixelDie from './PixelDie'
 import { sceneUrl, useImage } from '../utils/assets'
 import { Bar } from './common'
 import DiceOverlay from './DiceOverlay'
+import DungeonDraw from './DungeonDraw'
 import PixelSprite from './PixelSprite'
 import SheetSprite from './SheetSprite'
 
@@ -67,8 +68,8 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
   const lines = g.log.slice(-5)
 
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#04060b] px-6 py-8 pr-14">
-    <div className={`relative h-full w-full max-w-[1280px] overflow-hidden rounded-xl border-2 border-slate-700/80 bg-gradient-to-br shadow-[0_0_40px_rgba(0,0,0,0.8),inset_0_0_30px_rgba(0,0,0,0.6)] ${tint} ${j.shake ? 'animate-shake' : ''} ${j.freeze ? 'hitstop' : ''}`}>
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#04060b] px-4 py-6 pr-12">
+    <div className={`relative h-full w-full max-w-[1200px] overflow-hidden rounded-xl border-2 border-slate-700/80 bg-gradient-to-br shadow-[0_0_40px_rgba(0,0,0,0.8),inset_0_0_30px_rgba(0,0,0,0.6)] ${tint} ${j.shake ? 'animate-shake' : ''} ${j.freeze ? 'hitstop' : ''}`}>
       <SceneBackdrop scene={sceneKey} tint={tint} />
       {!sceneOk && <div className="pointer-events-none absolute inset-x-0 top-14 text-center text-5xl tracking-[1em] opacity-20">{dungeon?.decor ?? '🏙️ 🌆 🚧 🏚️'}</div>}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 border-t border-white/10 bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.03)_0_24px,transparent_24px_48px)]" />
@@ -152,11 +153,12 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
         </div>
       )}
 
-      {/* Log */}
-      <div className="pointer-events-none absolute right-3 top-3 z-10 w-[26rem] max-w-[42%] space-y-0.5 rounded bg-black/60 p-2 text-sm text-slate-300">
+      {/* Log (hidden behind the hub expedition draw) */}
+      {!(g.phase === 'hub' && g.runsLeft > 0) && <div className="pointer-events-none absolute right-3 top-3 z-10 w-[26rem] max-w-[42%] space-y-0.5 rounded bg-black/60 p-2 text-sm text-slate-300">
         {lines.map((l, i) => <div key={`${g.log.length}-${i}`} className={i === lines.length - 1 ? 'text-slate-50' : 'opacity-60'}>{l}</div>)}
-      </div>
+      </div>}
 
+      {g.phase === 'hub' && g.runsLeft > 0 && <DungeonDraw g={g} act={act} />}
       {g.phase === 'explore' && run?.stage === 'dice' && !g.combat && <DiceOverlay run={run} act={act} crack={dv.crack} gambler={g.party.find((m) => m.hp > 0 && m.ability === 'gambler')?.name ?? null} />}
       {j.result && <ResultDice r={j.result} />}
       {j.toast && <div key={j.toast.id} className="pointer-events-none absolute left-1/2 top-1/4 z-40 -translate-x-1/2"><div className={`animate-pop whitespace-nowrap rounded-lg bg-black/85 px-6 py-3 text-3xl font-black ${j.toast.cls}`}>{j.toast.text}</div></div>}

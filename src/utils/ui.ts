@@ -76,3 +76,18 @@ export const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`
 
 /** Full rarity frame: border + background + inner glow. */
 export const rarityFrame = (r: Rarity) => `${RARITY_STYLE[r].border} ${RARITY_STYLE[r].bg} ${RARITY_STYLE[r].glow}`
+
+/** Hub expedition cards: risk label and border glow by zone level vs progress (High-Risk and Anomaly override). */
+export type DungeonRisk = 'Suitable' | 'Risky' | 'Deadly' | 'High Risk' | 'Anomaly'
+export function dungeonRisk(level: number, highRisk: boolean, anomaly: boolean, runsDone: number): DungeonRisk {
+  if (anomaly) return 'Anomaly'
+  if (highRisk) return 'High Risk'
+  return level <= runsDone + 1 ? 'Suitable' : level <= runsDone + 3 ? 'Risky' : 'Deadly'
+}
+export const RISK_STYLE: Record<DungeonRisk, { border: string; glow: string; badge: string }> = {
+  Suitable: { border: 'border-emerald-400', glow: 'shadow-[0_0_18px_rgba(52,211,153,0.6),inset_0_0_10px_rgba(52,211,153,0.25)]', badge: 'bg-emerald-800 text-emerald-100' },
+  Risky: { border: 'border-amber-400', glow: 'shadow-[0_0_22px_rgba(251,191,36,0.7),inset_0_0_12px_rgba(251,191,36,0.3)]', badge: 'bg-amber-800 text-amber-100' },
+  Deadly: { border: 'border-orange-500', glow: 'shadow-[0_0_26px_rgba(249,115,22,0.8),inset_0_0_14px_rgba(249,115,22,0.35)]', badge: 'bg-orange-800 text-orange-100' },
+  'High Risk': { border: 'border-red-500', glow: 'shadow-[0_0_32px_rgba(239,68,68,0.9),inset_0_0_16px_rgba(239,68,68,0.45)]', badge: 'bg-red-700 text-red-50' },
+  Anomaly: { border: 'border-fuchsia-400', glow: 'shadow-[0_0_36px_rgba(232,121,249,0.95),inset_0_0_18px_rgba(232,121,249,0.5)]', badge: 'bg-fuchsia-700 text-fuchsia-50' },
+}

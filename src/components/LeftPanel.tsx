@@ -33,6 +33,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
   const [mats, setMats] = useState<number[]>([])
   const [inspect, setInspect] = useState<number | 'pet' | null>(null)
   const [synthOpen, setSynthOpen] = useState(false)
+  const [behindOpen, setBehindOpen] = useState(false)
   const [scrapMax, setScrapMax] = useState<Rarity>('common')
   const [scrapConfirm, setScrapConfirm] = useState(false)
   const drag = useDrag()
@@ -98,88 +99,84 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
   const scrapCoins = scrapList.reduce((s, d) => s + scrapValue(d!, g), 0)
 
   return (
-    <aside className="flex w-[23%] min-w-[270px] max-w-[360px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-slate-800 bg-slate-900/60 p-2 text-sm">
-      {/* Hero */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
+    <aside className="flex w-[26%] min-w-[300px] max-w-[400px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-slate-800 bg-slate-900/60 p-1.5 text-sm">
+      {/* Hero: sprite · name · HP/MP · derived line · blessings & curses (inline chips) */}
+      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
         <div className="flex items-center gap-2">
-          <div className="flex h-[72px] w-[40px] shrink-0 items-end justify-center overflow-hidden rounded bg-slate-900">
-            <SheetSprite sheet={g.hero.sheet} scale={1} fallback={<PixelSprite layers={heroLayers(g.hero.palette, g.equipment)} scale={3} />} />
+          <div className="flex h-[60px] w-[40px] shrink-0 items-end justify-center overflow-hidden rounded bg-slate-900">
+            <SheetSprite sheet={g.hero.sheet} scale={1} fallback={<PixelSprite layers={heroLayers(g.hero.palette, g.equipment)} scale={2} />} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-base font-black leading-tight">{g.hero.name}</div>
-            <span className={`rounded px-1.5 text-[10px] font-bold uppercase ${RARITY_STYLE[g.hero.birth].text} ${RARITY_STYLE[g.hero.birth].bg}`} title="Birth rarity">{g.hero.birth} birth</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="truncate text-base font-black leading-tight">{g.hero.name}</span>
+              <span className={`shrink-0 rounded px-1 text-[10px] font-bold uppercase ${RARITY_STYLE[g.hero.birth].text} ${RARITY_STYLE[g.hero.birth].bg}`} title="Birth rarity">{g.hero.birth}</span>
+            </div>
             <div className="flex gap-2 text-xs"><span className="text-yellow-300">🪙 {g.coins}</span><span className={ELEMENT_META[g.hero.element].color}>{ELEMENT_META[g.hero.element].icon} {ELEMENT_META[g.hero.element].psychic}</span></div>
+            <div className="mt-0.5 text-[11px] text-slate-400">ATK {dv.atk} · DEF {dv.def} · SKL {dv.skill} · EVA {Math.round(dv.evade)}%</div>
           </div>
         </div>
-        <div className="mt-1.5 grid grid-cols-2 gap-2">
-          <Bar label="HP" v={g.hero.hp} max={dv.maxHp} cls="bg-rose-500" tall />
-          <Bar label="MP" v={g.hero.mp} max={dv.maxMp} cls="bg-sky-500" tall />
+        <div className="mt-1 grid grid-cols-2 gap-1.5">
+          <Bar label="HP" v={g.hero.hp} max={dv.maxHp} cls="bg-rose-500" />
+          <Bar label="MP" v={g.hero.mp} max={dv.maxMp} cls="bg-sky-500" />
         </div>
-        <div className="mt-1 text-[11px] text-slate-400">ATK {dv.atk} · DEF {dv.def} · SKL {dv.skill} · EVA {Math.round(dv.evade)}%</div>
-      </section>
-
-      {/* Stats (1×5 vertical) + the single compact die */}
-      <section className="flex gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2">
-        <div className="flex flex-1 flex-col gap-0.5">
-          {STAT_KEYS.map((k) => {
-            const s = g.hero.stats[k]
-            const label = gradeLabel(s, dv.bonus[k])
-            const eg = effectiveGrade(s, dv.bonus[k])
-            return (
-              <div key={k} className={`flex items-center gap-1.5 rounded border px-1.5 py-0.5 ${s.cursed ? 'border-red-700 bg-red-950/40' : s.mult > 1 ? 'border-fuchsia-600 bg-fuchsia-950/30' : 'border-slate-800'}`}
-                title={`Base ${gradeOf(s.tier)}${dv.bonus[k] ? ` +${dv.bonus[k]} gear` : ''}${s.mult > 1 ? ' · ×2 mutation' : ''}${s.cursed ? ' · ×0.5 curse' : ''} · performs at ${eg} (power ${effectivePower(s, dv.bonus[k]).toFixed(1)})`}>
-                <span className="w-9 text-xs font-bold text-slate-400">{STAT_NAME[k]}</span>
-                <span className={`w-9 text-base font-black leading-none ${gradeColor(label)}`}>{label.replace(' (Cursed)', '')}</span>
-                <div className="h-1.5 flex-1 rounded bg-slate-800"><div className="h-full rounded bg-emerald-400" style={{ width: `${s.xp}%` }} /></div>
-                <span className="w-10 text-right text-[10px] leading-tight">{s.cursed ? <span className="text-red-400">→{eg}</span> : s.mult > 1 ? <span className="text-fuchsia-300">×2</span> : ''}</span>
-              </div>
-            )
-          })}
-        </div>
-        <div className="flex w-[76px] shrink-0 flex-col items-center gap-1 border-l border-slate-800 pl-2">
-          <PixelDie value={g.lastDice[0] ?? 6} size={64} crack={dv.crack} glow={dv.diceAura ? AURA_GLOW[dv.diceAura] : undefined} rollKey={g.lastDice.join('-')} />
-          <span className={`rounded px-1 text-[10px] ${LUK_BADGE[lukGrade[0]]}`} title="Your LUK grade colours your dice">LUK {lukGrade}</span>
-          <span className="text-[10px] text-slate-400">×{dv.diceCount} dice</span>
-          {runRerolls !== undefined && <span className={`text-[10px] font-bold ${runRerolls ? 'text-amber-300' : 'text-red-400'}`} title="Dungeon rerolls (max 3; only Unique+ potions restore them)">🎲 {runRerolls}/3</span>}
-          <span className={`text-[10px] ${rerolls >= 3 ? 'text-red-400' : 'text-slate-500'}`} title="Life rerolls (reincarnations)">♻ {rerolls}{dv.crack ? ` · ${dv.crack}/3` : ''}</span>
-        </div>
-      </section>
-
-      {/* Blessings & Curses */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
-        <div className="mb-1 text-xs font-bold uppercase text-slate-400">Blessings & Curses</div>
-        {g.hero.badges.length === 0 && g.perks.length === 0 ? <div className="text-xs text-slate-600">None yet. Blessings appear rarely (0.5%).</div> : (
-          <div className="flex flex-wrap gap-1">
-            {g.perks.map((p) => { const pk = PERKS.find((x) => x.id === p); return <span key={p} title={pk?.desc} className="rounded border border-amber-500/60 bg-amber-950/60 px-1.5 py-0.5 text-xs text-amber-200">✨ {pk?.icon} {pk?.name ?? p}</span> })}
+        {(g.hero.badges.length > 0 || g.perks.length > 0) && (
+          <div className="mt-1 flex flex-wrap gap-0.5" aria-label="Blessings & Curses">
+            {g.perks.map((p) => { const pk = PERKS.find((x) => x.id === p); return <span key={p} title={`${pk?.name ?? p}: ${pk?.desc ?? ''}`} className="rounded border border-amber-500/60 bg-amber-950/60 px-1 text-[11px] text-amber-200">✨{pk?.icon}</span> })}
             {g.hero.badges.map((b) => (
-              <span key={b.id} title={`${b.desc}${b.kind === 'curse' ? (b.deep ? '\nDeep curse: only a Blessing encounter or a Legendary+ potion cleanses it.' : `\nTemporary: lifts in ${b.turns ?? '?'} rooms or when you leave the dungeon.`) : ''}`}
-                className={`rounded px-1.5 py-0.5 text-xs ${b.kind === 'curse' ? (b.deep ? 'border border-red-500 bg-red-950 text-red-200' : 'bg-red-900/50 text-red-200') : b.kind === 'injury' ? 'bg-orange-900/70 text-orange-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
+              <span key={b.id} title={`${b.name}: ${b.desc}${b.kind === 'curse' ? (b.deep ? '\nDeep curse: only a Blessing encounter or a Legendary+ potion cleanses it.' : `\nTemporary: lifts in ${b.turns ?? '?'} rooms or when you leave the dungeon.`) : ''}`}
+                className={`rounded px-1 text-[11px] ${b.kind === 'curse' ? (b.deep ? 'border border-red-500 bg-red-950 text-red-200' : 'bg-red-900/50 text-red-200') : b.kind === 'injury' ? 'bg-orange-900/70 text-orange-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
                 {b.kind === 'curse' ? '☠' : b.kind === 'injury' ? '🩼' : '✦'} {b.name}
-                {b.kind === 'curse' && (b.deep ? <b className="ml-1 text-[10px] text-red-400">DEEP</b> : <span className="ml-1 text-[10px] text-red-300">⏳{b.turns ?? '?'}</span>)}
+                {b.kind === 'curse' && (b.deep ? <b className="ml-0.5 text-[9px] text-red-400">DEEP</b> : <span className="ml-0.5 text-[9px] text-red-300">⏳{b.turns ?? '?'}</span>)}
               </span>
             ))}
           </div>
         )}
       </section>
 
-      {/* Equipment doll + 3 relics directly underneath */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
-        <div className="mb-1 text-xs font-bold uppercase text-slate-400">Equipment</div>
-        <div className="relative mx-auto grid w-fit grid-cols-3 gap-1">
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[96px] leading-none text-slate-800/60">🧍</div>
+      {/* Stats (1×5 vertical) + the single equipped die */}
+      <section className="flex gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+        <div className="flex flex-1 flex-col gap-0.5">
+          {STAT_KEYS.map((k) => {
+            const s = g.hero.stats[k]
+            const label = gradeLabel(s, dv.bonus[k])
+            const eg = effectiveGrade(s, dv.bonus[k])
+            return (
+              <div key={k} className={`flex items-center gap-1.5 rounded border px-1.5 py-px ${s.cursed ? 'border-red-700 bg-red-950/40' : s.mult > 1 ? 'border-fuchsia-600 bg-fuchsia-950/30' : 'border-slate-800'}`}
+                title={`Base ${gradeOf(s.tier)}${dv.bonus[k] ? ` +${dv.bonus[k]} gear` : ''}${s.mult > 1 ? ' · ×2 mutation' : ''}${s.cursed ? ' · ×0.5 curse' : ''} · performs at ${eg} (power ${effectivePower(s, dv.bonus[k]).toFixed(1)})`}>
+                <span className="w-9 text-xs font-bold text-slate-400">{STAT_NAME[k]}</span>
+                <span className={`w-9 text-base font-black leading-tight ${gradeColor(label)}`}>{label.replace(' (Cursed)', '')}</span>
+                <div className="h-1.5 flex-1 rounded bg-slate-800"><div className="h-full rounded bg-emerald-400" style={{ width: `${s.xp}%` }} /></div>
+                <span className="w-8 text-right text-[10px] leading-tight">{s.cursed ? <span className="text-red-400">→{eg}</span> : s.mult > 1 ? <span className="text-fuchsia-300">×2</span> : ''}</span>
+              </div>
+            )
+          })}
+        </div>
+        <div className="flex w-[72px] shrink-0 flex-col items-center gap-0.5 border-l border-slate-800 pl-1.5">
+          <PixelDie value={g.lastDice[0] ?? 6} size={64} crack={dv.crack} glow={dv.diceAura ? AURA_GLOW[dv.diceAura] : undefined} rollKey={g.lastDice.join('-')} />
+          <span className={`rounded px-1 text-[10px] ${LUK_BADGE[lukGrade[0]]}`} title="Your LUK grade colours your dice">LUK {lukGrade} · ×{dv.diceCount}</span>
+          <span className="flex gap-1 text-[10px]">
+            {runRerolls !== undefined && <span className={`font-bold ${runRerolls ? 'text-amber-300' : 'text-red-400'}`} title="Dungeon rerolls (max 3; only Unique+ potions restore them)">🎲{runRerolls}/3</span>}
+            <span className={rerolls >= 3 ? 'text-red-400' : 'text-slate-500'} title="Life rerolls (reincarnations)">♻{rerolls}{dv.crack ? `·${dv.crack}` : ''}</span>
+          </span>
+        </div>
+      </section>
+
+      {/* Equipment doll + the 3 relics as a 1×3 column right beside it */}
+      <section className="flex items-center justify-center gap-3 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+        <div className="relative grid w-fit grid-cols-3 gap-1" aria-label="Equipment">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[88px] leading-none text-slate-800/60">🧍</div>
           {doll.map((s, i) => s ? (
-            <ItemSlot key={i} it={g.equipment[s]} label={s === 'accessory' ? 'acc.' : s} icon={SLOT_ICON[s]} onClick={() => act.unequip(s)}
+            <ItemSlot key={i} it={g.equipment[s]} label={s === 'accessory' ? 'acc.' : s} icon={SLOT_ICON[s]} size="h-11 w-11" onClick={() => act.unequip(s)}
               ring={dragCat === s ? 'drop-ok' : ''}
               drag={{
                 onStart: (e) => startDrag(e, { from: 'equip', slot: s }), onEnd: endDrag, onOver: allow,
                 onDrop: (e) => { const src = readDrag(e); endDrag(); if (src?.from === 'inv') act.equipToSlot(src.idx, s) },
               }} />
-          ) : <div key={i} className="h-12 w-12" />)}
+          ) : <div key={i} className="h-11 w-11" />)}
         </div>
-        <div className="mb-1 mt-2 text-xs font-bold uppercase text-slate-400">Relics (3)</div>
-        <div className="flex justify-center gap-1">
+        <div className="flex flex-col items-center gap-1 border-l border-slate-800 pl-3" aria-label="Relics">
           {g.relics.map((r, i) => (
-            <ItemSlot key={i} it={r} label="relic" icon="🔮" onClick={() => act.unequipRelic(i)} ring={dragCat === 'relic' ? 'drop-ok' : ''}
+            <ItemSlot key={i} it={r} label="relic" icon="🔮" size="h-11 w-11" onClick={() => act.unequipRelic(i)} ring={dragCat === 'relic' ? 'drop-ok' : ''}
               drag={{
                 onStart: (e) => startDrag(e, { from: 'relic', idx: i }), onEnd: endDrag, onOver: allow,
                 onDrop: (e) => { const src = readDrag(e); endDrag(); if (src?.from === 'inv') act.equipRelicAt(src.idx, i) },
@@ -188,100 +185,108 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
         </div>
       </section>
 
-      {/* Party & pet (click to inspect, drop items to equip) */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
-        <div className="mb-1 text-xs font-bold uppercase text-slate-400">Party ({g.party.length}/{g.partyCap}) & Pet <span className="font-normal normal-case text-slate-600">— click to inspect passives</span></div>
-        <div className="flex flex-wrap gap-1">
+      {/* Party & pet (one row; click to inspect passives) */}
+      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+        <div className="mb-0.5 text-[11px] font-bold uppercase text-slate-400">Party ({g.party.length}/{g.partyCap}) & Pet <span className="font-normal normal-case text-slate-600">— click to inspect</span></div>
+        <div className="grid grid-cols-6 gap-1">
           {g.party.map((m, i) => {
             const ab = ABILITY_META[m.ability]
             return (
               <button key={m.defId} onClick={() => setInspect(i)}
-                className={`flex w-[76px] flex-col items-center rounded border-2 p-1 hover:bg-slate-800 ${RARITY_STYLE[m.rarity ?? 'common'].border}`}
+                className={`flex min-w-0 flex-col items-center rounded border-2 px-0.5 py-0.5 hover:bg-slate-800 ${RARITY_STYLE[m.rarity ?? 'common'].border}`}
                 title={`${m.name} — ${RARITY_STYLE[m.rarity].label} ${ab?.role ?? ''}\n${ab?.icon} ${ab?.passive}\nQuirk: ${ab?.quirk}`}>
-                <div className="flex h-[34px] items-start overflow-hidden"><SheetSprite sheet={m.sprite.sheet} scale={1} fallback={<PixelSprite layers={spriteLayers(m.sprite)} scale={2} />} /></div>
-                <div className="w-full truncate text-center text-[11px]">{ab?.icon} {m.name.split(' ')[0]}</div>
+                <div className="flex h-[30px] items-start overflow-hidden"><SheetSprite sheet={m.sprite.sheet} scale={1} fallback={<PixelSprite layers={spriteLayers(m.sprite)} scale={2} />} /></div>
+                <div className="w-full truncate text-center text-[10px]">{ab?.icon}{m.name.split(' ')[0]}</div>
                 <Bar v={m.hp} max={m.maxHp} cls="bg-emerald-500" thin />
-                <div className={`mt-0.5 w-full truncate text-center text-[9px] uppercase ${RARITY_STYLE[m.rarity].text}`}>{ab?.role}</div>
               </button>
             )
           })}
-          {g.party.length === 0 && <div className="py-2 text-xs text-slate-500">No companions yet — rescue strangers to recruit them.</div>}
+          {g.party.length === 0 && <div className="col-span-5 py-1 text-xs text-slate-500">No companions yet — rescue strangers to recruit them.</div>}
           {g.pet && (
             <button onClick={() => setInspect('pet')} onDragOver={(e) => drag?.from === 'inv' && g.pet?.alive && !g.pet.carry && e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); const s = readDrag(e); endDrag(); if (s?.from === 'inv') act.giveTo(s.idx, 'pet') }}
-              className={`flex w-[76px] flex-col items-center rounded border-2 p-1 hover:bg-slate-800 ${g.pet.alive ? 'border-amber-700' : 'border-slate-800 opacity-50'}`}>
-              <PixelSprite layers={spriteLayers(PET_SPRITE)} scale={2} className={g.pet.alive ? 'animate-bob' : 'grayscale'} />
-              <div className="text-[11px]">{g.pet.alive ? `🐕 ${g.pet.name}${g.pet.sulking ? ' 💢' : ''}` : `🪦 ${g.pet.name}`}</div>
+              title={`${g.pet.name}${g.pet.carry ? ` — carrying ${ITEM_MAP[g.pet.carry.defId].name}` : ''}`}
+              className={`flex min-w-0 flex-col items-center rounded border-2 px-0.5 py-0.5 hover:bg-slate-800 ${g.pet.alive ? 'border-amber-700' : 'border-slate-800 opacity-50'}`}>
+              <div className="flex h-[30px] items-start overflow-hidden"><PixelSprite layers={spriteLayers(PET_SPRITE)} scale={2} className={g.pet.alive ? 'animate-bob' : 'grayscale'} /></div>
+              <div className="w-full truncate text-center text-[10px]">{g.pet.alive ? `${g.pet.carry ? ITEM_MAP[g.pet.carry.defId].icon : '🐕'}${g.pet.sulking ? '💢' : ''}` : '🪦'}</div>
               <Bar v={g.pet.hp} max={g.pet.maxHp} cls="bg-amber-500" thin />
-              <span className="text-xs">{g.pet.carry ? ITEM_MAP[g.pet.carry.defId].icon : <span className="opacity-25">🦴</span>}</span>
             </button>
           )}
         </div>
       </section>
 
       {/* Backpack 4×6 */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2" onDragOver={(e) => drag && drag.from !== 'inv' && e.preventDefault()} onDrop={dropOnBag}>
-        <div className="mb-1 flex items-center justify-between">
-          <span className="text-xs font-bold uppercase text-slate-400">{defOf(g.equipment.bag)?.name ?? 'Pocket'} ({g.inventory.filter(Boolean).length}/{g.inventory.length})</span>
-          <button onClick={() => { act.autoSort(); clear() }} className="rounded bg-slate-700 px-2 py-0.5 text-xs hover:bg-slate-600">Auto-Sort</button>
+      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-1.5" onDragOver={(e) => drag && drag.from !== 'inv' && e.preventDefault()} onDrop={dropOnBag}>
+        <div className="mb-1 flex items-center gap-1">
+          <span className="min-w-0 flex-1 truncate text-[11px] font-bold uppercase text-slate-400" title="Drag to move / equip · drop onto a matching copy to synthesize · double-click to equip · right-click to use">{defOf(g.equipment.bag)?.name ?? 'Pocket'} ({g.inventory.filter(Boolean).length}/{g.inventory.length})</span>
+          {g.leftBehind.length > 0 && <button onClick={() => setBehindOpen(true)} className="rounded bg-slate-700 px-1.5 py-0.5 text-[11px] hover:bg-slate-600" title="Left Behind — reopen any time">📦 {g.leftBehind.length}</button>}
+          <button onClick={() => { act.autoSort(); clear() }} className="rounded bg-slate-700 px-1.5 py-0.5 text-[11px] hover:bg-slate-600">Sort</button>
+          <button onClick={() => setSynthOpen(true)} className="rounded border border-fuchsia-500 bg-fuchsia-950 px-1.5 py-0.5 text-[11px] font-bold text-fuchsia-200 hover:bg-fuchsia-900" title="Synthesis">⚗️{sets.length ? ` ${sets.length}` : ''}</button>
+          <select value={scrapMax} onChange={(e) => { setScrapMax(e.target.value as Rarity); setScrapConfirm(false) }} className="w-[74px] rounded border border-slate-700 bg-slate-900 px-0.5 py-0.5 text-[11px]" title="Scrap All: highest tier to scrap">
+            {SCRAP_TIERS.map((t) => <option key={t.max} value={t.max}>{t.label}</option>)}
+          </select>
+          <button disabled={!scrapList.length} onClick={() => { if (!scrapConfirm) { setScrapConfirm(true); return } act.scrapAll(scrapMax); setScrapConfirm(false); clear() }}
+            title={`Scrap All: ${scrapList.length} item(s) → +${scrapCoins} coins`}
+            className={`rounded px-1.5 py-0.5 text-[11px] font-bold disabled:opacity-30 ${scrapConfirm ? 'bg-red-600' : 'bg-orange-800 hover:bg-orange-700'}`}>
+            {scrapConfirm ? `OK +${scrapCoins}🪙` : `♻️ ${scrapList.length}`}
+          </button>
         </div>
         <div className="grid grid-cols-4 gap-1">
           {g.inventory.slice(0, 24).map((it, i) => (
-            <ItemSlot key={i} it={it} size="h-14 w-full" onClick={() => click(i)}
+            <ItemSlot key={i} it={it} size="h-10 w-full" onClick={() => click(i)}
               onDouble={() => { const d = defOf(it); if (d && EQUIPPABLE.includes(d.category)) { act.equipInv(i); clear() } }}
               onContext={() => { if (defOf(it)?.category === 'consumable') { act.useInv(i); clear() } }}
               ring={`${sel === i ? 'ring-2 ring-white' : ''} ${mats.includes(i) ? 'ring-2 ring-fuchsia-400' : ''} ${canMat(i) && !mats.includes(i) ? 'animate-pulse' : ''} ${invRing(i)}`}
               drag={{ onStart: (e) => startDrag(e, { from: 'inv', idx: i }), onEnd: endDrag, onOver: allow, onDrop: dropOnInv(i) }} />
           ))}
         </div>
-        <div className="mt-1 text-[10px] text-slate-500">Drag to move / equip · drop onto a matching copy to synthesize · double-click to equip · right-click to use</div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          <button onClick={() => setSynthOpen(true)} className="rounded border border-fuchsia-500 bg-fuchsia-950 px-2 py-1 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-900">⚗️ Synthesis{sets.length ? ` (${sets.length})` : ''}</button>
-          <select value={scrapMax} onChange={(e) => { setScrapMax(e.target.value as Rarity); setScrapConfirm(false) }} className="rounded border border-slate-700 bg-slate-900 px-1 py-1 text-xs">
-            {SCRAP_TIERS.map((t) => <option key={t.max} value={t.max}>{t.label}</option>)}
-          </select>
-          <button disabled={!scrapList.length} onClick={() => { if (!scrapConfirm) { setScrapConfirm(true); return } act.scrapAll(scrapMax); setScrapConfirm(false); clear() }}
-            className={`rounded px-2 py-1 text-xs font-bold disabled:opacity-30 ${scrapConfirm ? 'bg-red-600' : 'bg-orange-800 hover:bg-orange-700'}`}>
-            {scrapConfirm ? `Confirm: ${scrapList.length} → +${scrapCoins}🪙` : `♻️ Scrap All (${scrapList.length})`}
-          </button>
-        </div>
-        {selDef && sel !== null && (
-          <div className="mt-2 rounded border border-slate-700 bg-slate-900 p-2">
-            <div className={`font-bold ${RARITY_STYLE[selDef.rarity].text}`}>{selDef.icon} {selDef.name} <span className="text-xs uppercase text-slate-500">{RARITY_STYLE[selDef.rarity].label} {selDef.category}</span></div>
-            <div className="text-xs text-slate-400">{selDef.desc} <span className="text-emerald-300">{itemStatLine(selDef, selIt?.plus)}</span></div>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {EQUIPPABLE.includes(selDef.category) && <Btn onClick={() => { act.equipInv(sel); clear() }} cls="bg-emerald-700">Equip</Btn>}
-              {selDef.category === 'consumable' && <Btn onClick={() => { act.useInv(sel); clear() }} cls="bg-pink-700">Use</Btn>}
-              {shopOpen && <Btn onClick={() => { act.sellItem(sel); clear() }} cls="bg-yellow-700">Sell {sellPrice(selDef)}🪙</Btn>}
-              <Btn onClick={() => { act.scrapInv(sel); clear() }} cls="bg-orange-800">Scrap +{scrapValue(selDef, g)}🪙</Btn>
-              <Btn onClick={() => { act.dropInv(sel); clear() }} cls="bg-slate-700">Drop</Btn>
-              {g.party.map((m, i) => firstFree(m.pouch) >= 0 && <Btn key={m.defId} onClick={() => { act.giveTo(sel, i); clear() }} cls="bg-indigo-800">→ {m.name.split(' ')[0]}</Btn>)}
-              {g.pet?.alive && !g.pet.carry && <Btn onClick={() => { act.giveTo(sel, 'pet'); clear() }} cls="bg-amber-800">→ 🐕</Btn>}
-            </div>
-            {g.synthesisUnlocked && (plan ? (
-              <button onClick={() => { act.synthesize([{ where: 'inv', idx: sel }, ...mats.map((idx) => ({ where: 'inv' as const, idx }))]); clear() }}
-                className="mt-1.5 w-full rounded border border-fuchsia-400 bg-fuchsia-900 px-2 py-1 text-left hover:bg-fuchsia-800">
-                <div className="font-bold">⚗️ Synthesize ×{plan.count} → {plan.category === 'relic' ? 'Relic' : plan.category}</div>
-                <div className="text-xs">✦ +2 tiers {pct(plan.odds.crit)} · ✓ {pct(plan.odds.success)} · ✗ {pct(plan.odds.fail)} · ☠ {pct(plan.odds.critFail)}</div>
-              </button>
-            ) : <div className="mt-1 text-xs text-slate-500">⚗️ Pulsing items are exact-name copies — pick 1–2 to synthesize.</div>)}
-          </div>
-        )}
       </section>
 
-      {/* Left Behind (zero-loss overflow) */}
-      {g.leftBehind.length > 0 && (
-        <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
-          <div className="mb-1 text-xs font-bold uppercase text-slate-400">📦 Left Behind ({g.leftBehind.length}) — reopen any time</div>
-          <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
-            {g.leftBehind.map((c) => (
-              <button key={c.id} onClick={() => act.openLeftBehind(c.id)} disabled={!!g.combat} className="flex items-center justify-between rounded border border-slate-800 px-2 py-1 text-left text-xs hover:bg-slate-800 disabled:opacity-40">
-                <span className="truncate">{c.label}</span>
-                <span className="shrink-0 text-slate-400">{c.slots.filter(Boolean).map((s) => ITEM_MAP[s!.defId].icon).slice(0, 6).join('')}</span>
-              </button>
-            ))}
+      {/* Selected item: floating card beside the panel (takes no panel height) */}
+      {selDef && sel !== null && (
+        <div className="fixed z-40 w-80 rounded-lg border-2 border-slate-600 bg-slate-900/95 p-2 shadow-2xl" style={{ left: 'calc(clamp(300px, 26vw, 400px) + 8px)', bottom: 'calc(max(36vh, 250px) + 8px)' }}>
+          <div className="flex items-start justify-between gap-2">
+            <div className={`font-bold ${RARITY_STYLE[selDef.rarity].text}`}>{selDef.icon} {selDef.name} <span className="text-xs uppercase text-slate-500">{RARITY_STYLE[selDef.rarity].label} {selDef.category}</span></div>
+            <button onClick={clear} className="rounded bg-slate-700 px-1.5 text-xs hover:bg-slate-600" aria-label="Close item card">✕</button>
           </div>
-        </section>
+          <div className="text-xs text-slate-400">{selDef.desc} <span className="text-emerald-300">{itemStatLine(selDef, selIt?.plus)}</span></div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {EQUIPPABLE.includes(selDef.category) && <Btn onClick={() => { act.equipInv(sel); clear() }} cls="bg-emerald-700">Equip</Btn>}
+            {selDef.category === 'consumable' && <Btn onClick={() => { act.useInv(sel); clear() }} cls="bg-pink-700">Use</Btn>}
+            {shopOpen && <Btn onClick={() => { act.sellItem(sel); clear() }} cls="bg-yellow-700">Sell {sellPrice(selDef)}🪙</Btn>}
+            <Btn onClick={() => { act.scrapInv(sel); clear() }} cls="bg-orange-800">Scrap +{scrapValue(selDef, g)}🪙</Btn>
+            <Btn onClick={() => { act.dropInv(sel); clear() }} cls="bg-slate-700">Drop</Btn>
+            {g.party.map((m, i) => firstFree(m.pouch) >= 0 && <Btn key={m.defId} onClick={() => { act.giveTo(sel, i); clear() }} cls="bg-indigo-800">→ {m.name.split(' ')[0]}</Btn>)}
+            {g.pet?.alive && !g.pet.carry && <Btn onClick={() => { act.giveTo(sel, 'pet'); clear() }} cls="bg-amber-800">→ 🐕</Btn>}
+          </div>
+          {g.synthesisUnlocked && (plan ? (
+            <button onClick={() => { act.synthesize([{ where: 'inv', idx: sel }, ...mats.map((idx) => ({ where: 'inv' as const, idx }))]); clear() }}
+              className="mt-1.5 w-full rounded border border-fuchsia-400 bg-fuchsia-900 px-2 py-1 text-left hover:bg-fuchsia-800">
+              <div className="font-bold">⚗️ Synthesize ×{plan.count} → {plan.category === 'relic' ? 'Relic' : plan.category}</div>
+              <div className="text-xs">✦ +2 tiers {pct(plan.odds.crit)} · ✓ {pct(plan.odds.success)} · ✗ {pct(plan.odds.fail)} · ☠ {pct(plan.odds.critFail)}</div>
+            </button>
+          ) : <div className="mt-1 text-xs text-slate-500">⚗️ Pulsing items are exact-name copies — pick 1–2 to synthesize.</div>)}
+        </div>
+      )}
+
+      {/* Left Behind (zero-loss overflow) — opened from the 📦 button */}
+      {behindOpen && g.leftBehind.length > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={() => setBehindOpen(false)}>
+          <div className="overlay-in w-[420px] rounded-xl border-2 border-slate-600 bg-slate-900 p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between">
+              <div className="text-base font-black">📦 Left Behind ({g.leftBehind.length}) — reopen any time</div>
+              <button onClick={() => setBehindOpen(false)} className="rounded bg-slate-700 px-3 py-1 text-sm hover:bg-slate-600">Close ✕</button>
+            </div>
+            <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+              {g.leftBehind.map((c) => (
+                <button key={c.id} onClick={() => { setBehindOpen(false); act.openLeftBehind(c.id) }} disabled={!!g.combat} className="flex items-center justify-between rounded border border-slate-800 px-2 py-1 text-left text-sm hover:bg-slate-800 disabled:opacity-40">
+                  <span className="truncate">{c.label}</span>
+                  <span className="shrink-0 text-slate-400">{c.slots.filter(Boolean).map((s) => ITEM_MAP[s!.defId].icon).slice(0, 8).join('')}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {inspect !== null && <InspectorModal g={g} act={act} target={inspect} onClose={() => setInspect(null)} />}

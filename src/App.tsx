@@ -91,6 +91,11 @@ export default function App() {
 
   const act = useMemo(() => bindActions(update), [update])
 
+  // Dev-only hook for headless layout checks (stripped from production builds)
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __mlUpdate?: typeof update }).__mlUpdate = update
+  }, [update])
+
   // ── Life management ──────────────────────────────────────────────────────────
   const newLife = () => {
     const life = safeCreateLife()
