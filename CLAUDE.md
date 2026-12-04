@@ -1,54 +1,48 @@
 # Multi-Life
 
-## Tech Stack
+Deterministic, JSON rule-based TRPG roguelite (reincarnation loop, 5 × 7-turn expeditions, forced final boss).
+**See `docs/GAME_DESIGN_BIBLE.md` for full specs, exact formulas and drop tables** (keep it in sync with code).
 
-- **Vite** (build tool / dev server)
-- **React** + **TypeScript**
-- **Tailwind CSS** (v4, via `@tailwindcss/vite`; imported with `@import "tailwindcss";` in `src/index.css`)
+## Stack & commands
 
-The game is a **deterministic, JSON rule-based TRPG roguelike**. All game logic runs from
-JSON rule data and seeded randomness in the client. There are **zero runtime calls to external
-LLM APIs** (or any other AI service) — do not add any.
+Vite + React + TypeScript + Tailwind v4 (`@tailwindcss/vite`, `@import "tailwindcss";` in `src/index.css`).
 
-## Asset Pipeline
-
-1. Edit source art in `raw_assets/**/*.aseprite` (or `.ase`), e.g. `raw_assets/characters/hero.aseprite`.
-2. Run `npm run export:assets` locally. `scripts/export-aseprite.js` finds Aseprite
-   (`ASEPRITE_PATH` env var first, then standard Program Files / Steam locations, including Steam
-   library folders) and exports each file as a packed sprite sheet + JSON array data
-   (with tags, layers and slices) to `public/assets/`, mirroring the subfolders:
-   `public/assets/characters/hero.png` + `hero.json`.
-3. **Commit the generated `public/assets/*.png` and `*.json` files.** The build never runs
-   Aseprite (no prebuild/postinstall hook), so CI/Vercel only uses the committed exports.
-
-Pixel art rules:
-
-- Always render pixel art with `image-rendering: pixelated` (applied globally to `img` and
-  `canvas` in `src/index.css`; a `pixelated` Tailwind utility is also available).
-- Always scale sprites by **integer** factors (2x, 3x, 4x…), never fractional.
-
-## Deployment
-
-Pushing to the GitHub `main` branch (`karlananding/Multi-Life`) triggers an automatic
-deployment on **Vercel** (`npm run build`, output `dist/`).
-
-## npm scripts
-
-| Script | What it does |
+| Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the Vite dev server |
-| `npm run build` | Type-check (`tsc -b`) and build to `dist/` |
-| `npm run preview` | Serve the production build locally |
-| `npm run lint` | Lint with oxlint |
-| `npm run export:assets` | Export Aseprite sources to `public/assets/` (local only, needs Aseprite) |
+| `npm run dev` | Dev server at http://127.0.0.1:5173/ (bound to IPv4; preview uses 4173) |
+| `npm run build` | `tsc -b` type-check + build to `dist/` (must pass with zero errors) |
+| `npm run lint` | oxlint (must pass with zero warnings) |
+| `npm run export:assets` | Aseprite → `public/assets/` (local only, needs Aseprite) |
 
-## Folder layout
+Deploy: pushing to `main` on `karlananding/Multi-Life` auto-deploys on Vercel (`npm run build`, `dist/`).
+
+## Key paths
 
 ```
-raw_assets/          Aseprite source files (characters/, items/, tiles/)
-public/assets/       Exported sprite sheets (.png) + data (.json) — committed
-scripts/             Tooling (export-aseprite.js)
-src/                 React + TypeScript app (main.tsx, App.tsx, index.css)
-index.html           Vite entry
-vite.config.ts       Vite config (React + Tailwind plugins)
+src/utils/engine.ts   grades, dice, checks, DROP_TABLES/adjustedTable, synthesis, combat faces, elements
+src/game/rules.ts     derive(), hero birth, containers/rooms, curses, companions, enemies, drawDungeonCards
+src/game/actions.ts   every player action (ACTIONS) — fn(d, fx, ...args), bound in game/bind.ts
+src/data/             modernData.ts (items, enemies, dungeons, cards, perks), eras.ts
+src/types/game.ts     GameState / save shape
+src/game/persist.ts   localStorage legacy / compendium / rerolls (hardened loaders)
+src/components/       UI (LeftPanel, Stage, Panels, RightWing, DungeonDraw, modals…)
+docs/                 GAME_DESIGN_BIBLE.md
 ```
+
+## Invariants
+
+- **Zero runtime LLM / AI service calls.** All logic is rule data + seeded RNG.
+- State updates go through App's `update((d, fx) => …)` (structuredClone → action → `syncParty`); actions mutate
+  the draft and push juice into `fx`. New state fields must be optional or migrated (old saves must never crash).
+- LUCK is a multiplicative weight factor applied only in `adjustedTable` (diminishing curve, `LUCK_CAP` 1.8×).
+- Containers scale by slot count only (every slot rolls the dungeon table); Mythic Box spawn is a flat 0.5%.
+- Encounter cards match the 3 Stage-2 dice symbols 1:1. Scout rolls activate 0–3 containers, never twice.
+- Party cap is 2 (`PARTY_MAX`). Every dice roll plays in the full-screen `RollOverlay` (fx `roll`); big dice render
+  only there (panels use `DieBadge` chips). Checks are the **pure 3D6 sum** vs DC 9–14 — no stat/flat `+N` bonus.
+- Hub expedition choice is the dice-rolled 3-card draw in the center stage (no dungeon list).
+- UI renders in a fixed **1440×860 frame** scaled by `min(w/1440, h/860)` (`utils/frame.ts`); columns 340 | 760 | 340,
+  Main Stage dead-center. No `vh`/`vw` inside the frame (fixed overlays live in frame px; use `toFrame()`). Zero scrollbars.
+- oxlint `only-export-components`: keep non-component exports out of `.tsx` component files.
+- Pixel art: `image-rendering: pixelated`, **integer** scaling only (in frame px).
+- Assets: commit Aseprite exports and the generated `public/assets/game/dice/` + `props/`.
+  **Never commit licensed LimeZu art** (`public/assets/sprites/`, other `public/assets/game/*` are git-ignored).
