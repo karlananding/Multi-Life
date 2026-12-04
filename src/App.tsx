@@ -17,7 +17,9 @@ import Compendium from './components/Compendium'
 import EndingScreen, { MetaSequence } from './components/EndingScreen'
 
 /** The committed game state lives outside React so actions always clone the latest version exactly once. */
-let current: GameState = safeCreateLife()
+// Dev: keep the current run across hot reloads (a `git pull` with the dev server open no longer restarts the life)
+let current: GameState = (import.meta.hot?.data.current as GameState | undefined) ?? safeCreateLife()
+if (import.meta.hot) import.meta.hot.dispose((data) => { data.current = current })
 
 export default function App() {
   const [g, setG] = useState<GameState>(current)
