@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { EquipSlot, ItemInstance } from '../types/game'
-import type { DiceSkin } from './ui'
+import { DICE_SKINS, type DiceSkin } from './ui'
 
 /** Tiny external store (no refs during render, no context boilerplate). */
 function createStore<T>(initial: T) {
@@ -17,8 +17,17 @@ function createStore<T>(initial: T) {
 export interface Settings { sound: boolean; shake: boolean; flashes: boolean; largeText: boolean; skin: DiceSkin }
 const SETTINGS_KEY = 'multilife.settings'
 const DEFAULTS: Settings = { sound: true, shake: true, flashes: true, largeText: false, skin: 'classic' }
+/** Validate every field: a stale or hand-edited settings blob must never crash the boot. */
 function loadSettings(): Settings {
-  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>; return { ...DEFAULTS, ...(v && typeof v === 'object' ? v : {}) } } catch { return DEFAULTS }
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
+    const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+    const bool = (k: keyof Settings) => (typeof v[k] === 'boolean' ? (v[k] as boolean) : (DEFAULTS[k] as boolean))
+    return {
+      sound: bool('sound'), shake: bool('shake'), flashes: bool('flashes'), largeText: bool('largeText'),
+      skin: typeof v.skin === 'string' && v.skin in DICE_SKINS ? (v.skin as DiceSkin) : DEFAULTS.skin,
+    }
+  } catch { return DEFAULTS }
 }
 export const settingsStore = createStore<Settings>(loadSettings())
 export function setSettings(patch: Partial<Settings>) {

@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
-const SAVE_KEYS = ['multilife.rerolls', 'multilife.legacy', 'multilife.compendium']
+const SAVE_KEYS = ['multilife.rerolls', 'multilife.legacy', 'multilife.compendium', 'multilife.settings']
 
 interface State { error: Error | null }
 

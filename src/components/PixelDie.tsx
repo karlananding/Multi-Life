@@ -30,13 +30,13 @@ export default function PixelDie({ value, icon, badge, size = 64, tint, crack = 
   rollKey?: string | number
 }) {
   const { skin } = useSettings()
-  const filter = tint ? COMPANION_DIE[tint].filter : DICE_SKINS[skin].filter
+  const filter = tint ? COMPANION_DIE[tint]?.filter ?? '' : DICE_SKINS[skin]?.filter ?? ''
   const face = value && value >= 1 && value <= 6 ? `${DIR}/face_${value}.png` : `${DIR}/face_blank.png`
   const s = size
   const Tag = onClick ? 'button' : 'div'
   return (
     <Tag key={rollKey} onClick={onClick}
-      className={`relative shrink-0 ${onClick ? 'cursor-pointer transition-transform hover:-translate-y-1' : ''} ${held ? '-translate-y-3' : ''} ${tint ? `rounded-xl ring-4 ${COMPANION_DIE[tint].ring}` : ring}`}
+      className={`relative shrink-0 ${onClick ? 'cursor-pointer transition-transform hover:-translate-y-1' : ''} ${held ? '-translate-y-3' : ''} ${tint ? `rounded-xl ring-4 ${COMPANION_DIE[tint]?.ring ?? ''}` : ring}`}
       style={{ width: s, height: s, ['--ds' as string]: `${s}px`, filter: glow ? `drop-shadow(0 0 ${Math.round(s / 16)}px ${glow}) drop-shadow(0 0 ${Math.round(s / 8)}px ${glow})` : undefined }}>
       <div className="die-tumble pointer-events-none absolute inset-0"
         style={{ backgroundImage: `url(${DIR}/tumble.png)`, backgroundSize: `${s * 6}px ${s}px`, imageRendering: 'pixelated', filter, animationDelay: `${delay}s` }} />
