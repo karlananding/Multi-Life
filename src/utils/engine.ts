@@ -1,9 +1,11 @@
 import type {
-  ActionSymbol, CheckResult, DropTableId, Element, Grade, ItemCategory, ItemDef, ItemInstance,
-  OutcomeTier, Rarity, StatValue,
+  ActionSymbol, CardRarity, CheckResult, CombatFace, DropTableId, Element, Grade, HybridDie, ItemCategory, ItemDef,
+  ItemInstance, OutcomeTier, Rarity, StatValue, Synergy,
 } from '../types/game'
 
-// ─── Seeded RNG (mulberry32) ───────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Seeded RNG (mulberry32)
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export function createRng(seed: number) {
   let a = seed >>> 0
@@ -18,21 +20,34 @@ export function createRng(seed: number) {
     next,
     int: (min: number, max: number) => min + Math.floor(next() * (max - min + 1)),
     pick: <T,>(arr: readonly T[]): T => arr[Math.floor(next() * arr.length)],
+    weighted: <T,>(arr: readonly T[], w: (x: T) => number): T => {
+      const total = arr.reduce((s, x) => s + Math.max(0, w(x)), 0)
+      let r = next() * total
+      for (const x of arr) { r -= Math.max(0, w(x)); if (r < 0) return x }
+      return arr[arr.length - 1]
+    },
     chance: (p: number) => next() < p,
     d6: () => 1 + Math.floor(next() * 6),
+    shuffle: <T,>(arr: readonly T[]): T[] => {
+      const out = [...arr]
+      for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [out[i], out[j]] = [out[j], out[i]] }
+      return out
+    },
   }
 }
 
 export type Rng = ReturnType<typeof createRng>
 
-/** Session RNG. Seeded once per page load so a whole life is reproducible from the seed. */
+/** Session RNG, seeded once per page load so a whole life is reproducible from the seed. */
 export const SEED = (Date.now() ^ 0x5eed) >>> 0
 export const rng = createRng(SEED)
 
 let uidCounter = 0
 export const uid = (p = 'i') => `${p}${(++uidCounter).toString(36)}${rng.int(0, 1e6).toString(36)}`
 
-// ─── 21-tier grades ────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// 21-tier grades (×2 per major rank: S = 64× F)
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export const GRADES: Grade[] = [
   'F-', 'F', 'F+', 'E-', 'E', 'E+', 'D-', 'D', 'D+', 'C-', 'C',
@@ -40,28 +55,46 @@ export const GRADES: Grade[] = [
 ]
 export const clampTier = (t: number) => Math.max(0, Math.min(20, Math.round(t)))
 export const gradeOf = (tier: number): Grade => GRADES[clampTier(tier)]
-
-/** Every major rank (3 sub-tiers) doubles power. F = 1x, S = 64x. */
 export const tierPower = (tier: number) => Math.pow(2, (clampTier(tier) - 1) / 3)
+/** Tier index of A (32× F) — the Final Boss balance target. */
+export const A_TIER = 16
 
 export function effectivePower(s: StatValue, bonusTiers = 0) {
   return tierPower(s.tier + bonusTiers) * s.mult * (s.cursed ? 0.5 : 1)
 }
 
-/** Grade shown after curse/mutation (a cursed S behaves like an A). */
+/** Grade the stat actually performs at (a cursed S performs as A). */
 export function effectiveGrade(s: StatValue, bonusTiers = 0): Grade {
-  const p = effectivePower(s, bonusTiers)
-  return gradeOf(Math.log2(Math.max(p, 0.01)) * 3 + 1)
+  return gradeOf(Math.log2(Math.max(effectivePower(s, bonusTiers), 0.01)) * 3 + 1)
 }
 
-export function gradeColor(g: Grade) {
+/** Displayed label: a cursed S shows as "S (Cursed)" while performing at A. */
+export function gradeLabel(s: StatValue, bonusTiers = 0) {
+  const shown = s.mult > 1 ? effectiveGrade({ ...s, cursed: false }, bonusTiers) : gradeOf(s.tier + bonusTiers)
+  return s.cursed ? `${shown} (Cursed)` : shown
+}
+
+export function gradeColor(g: string) {
   const c = g[0]
   return c === 'S' ? 'text-fuchsia-300' : c === 'A' ? 'text-amber-300' : c === 'B' ? 'text-violet-300'
     : c === 'C' ? 'text-sky-300' : c === 'D' ? 'text-emerald-300' : c === 'E' ? 'text-slate-300' : 'text-slate-500'
 }
 
-// ─── Dice & 5-tier checks ──────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Hybrid dice: 6 action symbols + independent 1–6 pips
+// ═══════════════════════════════════════════════════════════════════════════════
 
+export const SYMBOLS: ActionSymbol[] = ['combat', 'scout', 'train', 'fortune', 'rest', 'misfortune']
+export const SYMBOL_META: Record<ActionSymbol, { icon: string; label: string; color: string }> = {
+  combat: { icon: '⚔️', label: 'Combat', color: 'text-red-300' },
+  scout: { icon: '🔍', label: 'Scout / Loot', color: 'text-cyan-300' },
+  train: { icon: '🏋️', label: 'Train / Growth', color: 'text-emerald-300' },
+  fortune: { icon: '🍀', label: 'Fortune / Event', color: 'text-amber-300' },
+  rest: { icon: '💤', label: 'Rest / Maintenance', color: 'text-sky-300' },
+  misfortune: { icon: '💀', label: 'Misfortune', color: 'text-fuchsia-300' },
+}
+
+export const rollHybrid = (source: HybridDie['source'], r: Rng = rng): HybridDie => ({ symbol: r.pick(SYMBOLS), pip: r.d6(), source })
 export const roll3d6 = (r: Rng = rng) => [r.d6(), r.d6(), r.d6()]
 
 /** Entry roll; Cracked Fate makes a natural 666 slip half of the time. */
@@ -71,23 +104,49 @@ export function rollEntry(cracked: boolean, r: Rng = rng) {
   return d
 }
 
+/** Stage 1: TFT-style symbol duplicates (2 match ≈ 41.6%, 3 match ≈ 2.8% on 3 dice). */
+export function evaluateSymbols(dice: HybridDie[]): Synergy {
+  const counts = new Map<ActionSymbol, number>()
+  dice.forEach((d) => counts.set(d.symbol, (counts.get(d.symbol) ?? 0) + 1))
+  let best: ActionSymbol | null = null
+  let n = 1
+  counts.forEach((c, s) => { if (c > n) { n = c; best = s } })
+  if (!best || n < 2) return { symbol: null, count: 1, label: null }
+  const s = best as ActionSymbol
+  return { symbol: s, count: n, label: n >= 3 ? SYNERGY_LABEL[s][1] : SYNERGY_LABEL[s][0] }
+}
+
+const SYNERGY_LABEL: Record<ActionSymbol, [string, string]> = {
+  combat: ['Battle Ready: ×1.5 combat rewards', 'Bloodlust: preemptive crit + ×2 rewards'],
+  scout: ['A Rare Safe appears in the room', 'A High-Tier Vault appears in the room'],
+  train: ['Focused Training: ×1.5 stat XP', 'Breakthrough: ×3 stat XP'],
+  fortune: ['Lucky Streak: ×1.5 coins & items', 'Fortune Smiles: a Legendary item'],
+  rest: ['Good Rest: +25% HP', 'Deep Sleep: full HP/MP + Blessing'],
+  misfortune: ['A trap springs!', 'Calamity: curse + elite ambush!'],
+}
+
+/** The 3 pips used for Stage 2 (with a 4th die, the best 3 count). */
+export const stagePips = (dice: HybridDie[]) => dice.map((d) => d.pip).sort((a, b) => b - a).slice(0, 3)
+
+export const tripleOf = (pips: number[]) => (pips.length >= 3 && pips[0] === pips[1] && pips[1] === pips[2] ? pips[0] : null)
+
 /**
- * Post-selection 3D6 resolution.
- * A natural 666 is always a Critical Success and a natural 111 always a Critical Fail;
- * otherwise the stat/LUK-modified total lands on Success / Normal / Fail.
+ * Stage 2: numeric resolution. 666 always Critical Success, 111 always Critical Fail,
+ * 222–555 are jackpots (never worse than Success); otherwise the stat/LUK-modified total decides.
  */
-export function rollCheck(statPower: number, dc: number, lukPower: number, r: Rng = rng): CheckResult {
-  const dice = roll3d6(r)
-  const sum = dice[0] + dice[1] + dice[2]
+export function resolveCheck(pips: number[], statPower: number, dc: number, lukPower: number): CheckResult {
+  const dice = pips.slice(0, 3)
+  const sum = dice.reduce((a, b) => a + b, 0)
   const mod = Math.round(Math.log2(Math.max(statPower, 0.25)) * 1.5 + Math.log2(Math.max(lukPower, 0.25)) * 0.5)
   const total = sum + mod
+  const triple = tripleOf(dice)
   let tier: OutcomeTier
-  if (sum === 18) tier = 'critSuccess'
-  else if (sum === 3) tier = 'critFail'
-  else if (total >= dc) tier = 'success'
+  if (triple === 6) tier = 'critSuccess'
+  else if (triple === 1) tier = 'critFail'
+  else if (triple || total >= dc) tier = 'success'
   else if (total >= dc - 3) tier = 'normal'
   else tier = 'fail'
-  return { dice, mod, total, dc, tier }
+  return { dice, mod, total, dc, tier, triple }
 }
 
 export const OUTCOME_LABEL: Record<OutcomeTier, string> = {
@@ -97,53 +156,52 @@ export const OUTCOME_COLOR: Record<OutcomeTier, string> = {
   critSuccess: 'text-amber-300', success: 'text-emerald-300', normal: 'text-slate-200', fail: 'text-orange-300', critFail: 'text-red-400',
 }
 
-// ─── Action symbols & encounter draw ────────────────────────────────────────
-
-export const SYMBOLS: ActionSymbol[] = ['scout', 'move', 'rest', 'train', 'combat']
-export const SYMBOL_META: Record<ActionSymbol, { icon: string; label: string }> = {
-  scout: { icon: '🔍', label: 'Scout/Search' },
-  move: { icon: '👣', label: 'Move' },
-  rest: { icon: '💤', label: 'Rest' },
-  train: { icon: '🏋️', label: 'Train' },
-  combat: { icon: '⚔️', label: 'Combat' },
+/** Card rarity odds; LUK raises Rare+ appearance. */
+export function rollCardRarity(luckMult: number, r: Rng = rng): CardRarity {
+  const epic = 5 * luckMult
+  const rare = 25 * Math.sqrt(luckMult)
+  const x = r.next() * 100
+  return x < epic ? 'epic' : x < epic + rare ? 'rare' : 'common'
 }
 
-/** Draw 3 encounter cards with distinct action symbols where possible. */
-export function drawCards<T extends { id: string; symbol: ActionSymbol }>(pool: T[], r: Rng = rng): T[] {
-  const symbols = [...SYMBOLS].sort(() => r.next() - 0.5).slice(0, 3)
-  const used = new Set<string>()
-  return symbols.map((s) => {
-    const c = pool.filter((x) => x.symbol === s && !used.has(x.id))
-    const pick = r.pick(c.length ? c : pool.filter((x) => !used.has(x.id)))
-    used.add(pick.id)
-    return pick
-  })
-}
+// ═══════════════════════════════════════════════════════════════════════════════
+// 6-tier drop tables (LUCK capped at 2.5×)
+// ═══════════════════════════════════════════════════════════════════════════════
 
-// ─── Drop tables (with LUCK cap) ───────────────────────────────────────────────
-
-export const RARITIES: Rarity[] = ['common', 'rare', 'unique', 'legendary', 'mythic']
+export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'unique', 'legendary', 'mythic']
 export const rarityIndex = (r: Rarity) => RARITIES.indexOf(r)
+export const rarityAt = (i: number): Rarity => RARITIES[Math.max(0, Math.min(5, i))]
 
 export const DROP_TABLES: Record<DropTableId, Record<Rarity, number>> = {
-  standard: { common: 75, rare: 21, unique: 3.8, legendary: 0.2, mythic: 0 },
-  highRisk: { common: 45, rare: 35, unique: 16.5, legendary: 3.2, mythic: 0.3 },
-  secret: { common: 0, rare: 36, unique: 45, legendary: 15, mythic: 4 },
+  // Base odds: Unique 7%, Legendary 4%, Mythic 0.5%
+  standard: { common: 60, rare: 20.5, epic: 8, unique: 7, legendary: 4, mythic: 0.5 },
+  rareSafe: { common: 0, rare: 52, epic: 25, unique: 13, legendary: 8, mythic: 2 },
+  // High-Rarity containers: Mythic 3%
+  highRarity: { common: 20, rare: 30, epic: 24, unique: 14, legendary: 9, mythic: 3 },
+  // 666 Secret Room: Mythic 10%
+  secret: { common: 0, rare: 22, epic: 25, unique: 25, legendary: 18, mythic: 10 },
+  // Mythic Box: 100% Mythic
+  mythic: { common: 0, rare: 0, epic: 0, unique: 0, legendary: 0, mythic: 100 },
 }
 
-/** LUK C = 1x; every major rank doubles; capped at 2.5x. Cracked Fate cuts it by 40%. */
-export function luckMultiplier(lukPower: number, cracked: boolean) {
-  const raw = Math.max(0.5, lukPower / tierPower(10))
-  return Math.min(2.5, raw) * (cracked ? 0.6 : 1)
+/** Anti-reroll: cracks deepen from the 3rd reroll (loot luck ×0.75 → ×0.6 → ×0.45). */
+export const crackPenalty = (rerolls: number) => (rerolls >= 5 ? 0.45 : rerolls === 4 ? 0.6 : rerolls === 3 ? 0.75 : 1)
+
+/** LUK C = 1×, ×2 per major rank, capped at Math.min(2.5, …). */
+export function luckMultiplier(lukPower: number, rerolls: number) {
+  return Math.min(2.5, Math.max(0.5, lukPower / tierPower(10))) * crackPenalty(rerolls)
 }
 
 export function adjustedTable(table: DropTableId, luckMult: number): Record<Rarity, number> {
   const base = DROP_TABLES[table]
+  if (table === 'mythic') return { ...base }
+  const lm = Math.min(2.5, luckMult)
   const w = { ...base }
-  w.legendary = base.legendary * luckMult
-  w.mythic = base.mythic * luckMult // stays 0 on standard tables (locked)
-  w.unique = base.unique * Math.sqrt(luckMult)
-  const delta = w.legendary + w.mythic + w.unique - (base.legendary + base.mythic + base.unique)
+  w.legendary = base.legendary * lm
+  w.mythic = base.mythic * lm
+  w.unique = base.unique * Math.sqrt(lm)
+  w.epic = base.epic * Math.sqrt(lm)
+  const delta = (['epic', 'unique', 'legendary', 'mythic'] as Rarity[]).reduce((s, k) => s + w[k] - base[k], 0)
   if (w.common > 0) w.common = Math.max(0, w.common - delta)
   else w.rare = Math.max(0, w.rare - delta)
   const total = RARITIES.reduce((a, r) => a + w[r], 0)
@@ -158,13 +216,14 @@ export function rollRarity(table: DropTableId, luckMult: number, r: Rng = rng): 
   return 'common'
 }
 
+/** Picks an item of the rarity (nearest tier if none); Joker items get an ultra-low weight. */
 export function rollItemOfRarity(pool: ItemDef[], rarity: Rarity, r: Rng = rng, category?: ItemCategory): ItemDef {
   const idx = rarityIndex(rarity)
-  for (let d = 0; d < 5; d++) {
+  for (let d = 0; d < 6; d++) {
     for (const i of [idx - d, idx + d]) {
-      if (i < 0 || i > 4) continue
+      if (i < 0 || i > 5) continue
       const c = pool.filter((p) => p.rarity === RARITIES[i] && (!category || p.category === category))
-      if (c.length) return r.pick(c)
+      if (c.length) return r.weighted(c, (x) => (x.isJoker ? 0.08 : 1))
     }
   }
   return pool[0]
@@ -172,60 +231,125 @@ export function rollItemOfRarity(pool: ItemDef[], rarity: Rarity, r: Rng = rng, 
 
 export const makeItem = (defId: string): ItemInstance => ({ uid: uid(), defId, plus: 0 })
 
-// ─── Same-category synthesis ───────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Synthesis: exact-name merges of 2 or 3 copies (+ hidden Jokers)
+// ═══════════════════════════════════════════════════════════════════════════════
 
-export type MergeOutcome = 'crit' | 'success' | 'fail' | 'critFail'
+export type SynthOutcome = 'crit' | 'success' | 'fail' | 'critFail'
+type Odds = Record<SynthOutcome, number>
 
-export const MERGE_ODDS: Record<Exclude<Rarity, 'mythic'>, Record<MergeOutcome, number>> = {
-  common: { crit: 10, success: 70, fail: 20, critFail: 0 },
-  rare: { crit: 3, success: 45, fail: 42, critFail: 10 },
-  unique: { crit: 0.5, success: 18, fail: 56.5, critFail: 25 },
-  legendary: { crit: 0, success: 5, fail: 50, critFail: 45 },
+/** Base odds by input rarity and copy count. Lower tiers fail less; 3 copies beat 2. */
+export const SYNTH_ODDS: Record<Exclude<Rarity, 'mythic'>, Record<2 | 3, Odds>> = {
+  common: { 2: { crit: 5, success: 75, fail: 20, critFail: 0 }, 3: { crit: 10, success: 85, fail: 5, critFail: 0 } },
+  rare: { 2: { crit: 4, success: 60, fail: 36, critFail: 0 }, 3: { crit: 8, success: 75, fail: 17, critFail: 0 } },
+  epic: { 2: { crit: 3, success: 45, fail: 47, critFail: 5 }, 3: { crit: 6, success: 62, fail: 30, critFail: 2 } },
+  unique: { 2: { crit: 2, success: 32, fail: 56, critFail: 10 }, 3: { crit: 4, success: 48, fail: 43, critFail: 5 } },
+  legendary: { 2: { crit: 0, success: 15, fail: 60, critFail: 25 }, 3: { crit: 1, success: 28, fail: 56, critFail: 15 } },
 }
 
-export interface MergePlan {
+export interface SynthPlan {
   rarity: Exclude<Rarity, 'mythic'>
-  category: ItemCategory | 'relic'
-  odds: Record<MergeOutcome, number>
-  joker: boolean
+  count: 2 | 3
+  category: ItemCategory
+  baseId: string | null
+  odds: Odds
+  luckBonus: number
+  jokers: number
 }
 
-export function planMerge(a: ItemDef, b: ItemDef): MergePlan | null {
-  if (a.rarity !== b.rarity || a.rarity === 'mythic') return null
-  const rarity = a.rarity
-  if (a.isJoker && b.isJoker) return { rarity, category: 'relic', odds: MERGE_ODDS[rarity], joker: true }
-  if (a.isJoker || b.isJoker) {
-    const target = a.isJoker ? b : a
-    if (target.category === 'misc') return null
-    return { rarity, category: target.category, odds: MERGE_ODDS[rarity], joker: true }
+/** LUK moves up to +10 points from Fail to Success. */
+export const synthLuckBonus = (luckMult: number) => Math.max(0, Math.min(10, Math.round((luckMult - 1) * 8)))
+
+export function planSynthesis(defs: ItemDef[], luckMult: number): SynthPlan | null {
+  if (defs.length !== 2 && defs.length !== 3) return null
+  const rarity = defs[0].rarity
+  if (rarity === 'mythic' || defs.some((d) => d.rarity !== rarity)) return null
+  const real = defs.filter((d) => !d.isJoker)
+  const jokers = defs.length - real.length
+  let category: ItemCategory
+  let baseId: string | null
+  if (real.length === 0) {
+    // Joker + Joker (exact same name) → a relic one tier higher
+    if (defs.some((d) => d.id !== defs[0].id)) return null
+    category = 'relic'
+    baseId = null
+  } else {
+    if (real.some((d) => d.id !== real[0].id)) return null
+    category = real[0].category
+    baseId = real[0].id
   }
-  if (a.category !== b.category || a.category === 'misc') return null
-  return { rarity, category: a.category, odds: MERGE_ODDS[rarity], joker: false }
+  const base = SYNTH_ODDS[rarity][defs.length as 2 | 3]
+  const lb = Math.min(synthLuckBonus(luckMult), base.fail)
+  return {
+    rarity, count: defs.length as 2 | 3, category, baseId, jokers, luckBonus: lb,
+    odds: { crit: base.crit, success: base.success + lb, fail: base.fail - lb, critFail: base.critFail },
+  }
 }
 
-export function rollMerge(plan: MergePlan, pool: ItemDef[], r: Rng = rng) {
-  const o = plan.odds
+/** Joker check without revealing it in UI text: can `cand` join a synthesis started with `first`? */
+export function synthCompatible(first: ItemDef, cand: ItemDef) {
+  if (first.rarity !== cand.rarity || first.rarity === 'mythic') return false
+  if (first.id === cand.id) return true
+  return !!first.isJoker || !!cand.isJoker
+}
+
+export function rollSynthesis(plan: SynthPlan, pool: ItemDef[], r: Rng = rng) {
   let x = r.next() * 100
-  let outcome: MergeOutcome = 'fail'
-  for (const k of ['crit', 'success', 'fail', 'critFail'] as MergeOutcome[]) { if ((x -= o[k]) < 0) { outcome = k; break } }
-  const idx = rarityIndex(plan.rarity)
-  const shift = outcome === 'crit' ? 2 : outcome === 'success' ? 1 : outcome === 'critFail' ? -1 : 0
+  let outcome: SynthOutcome = 'fail'
+  for (const k of ['crit', 'success', 'fail', 'critFail'] as SynthOutcome[]) { if ((x -= plan.odds[k]) < 0) { outcome = k; break } }
   if (outcome === 'fail') return { outcome, def: null as ItemDef | null }
-  const target = RARITIES[Math.max(0, Math.min(4, idx + shift))]
-  const category: ItemCategory = plan.category === 'relic' ? 'accessory' : plan.category
-  // Joker + Joker always yields a relic one tier higher, even on a crit fail.
-  const finalRarity = plan.category === 'relic' ? RARITIES[Math.min(4, idx + Math.max(1, shift))] : target
-  const candidates = pool.filter((p) => !p.isJoker && p.category === category)
-  return { outcome, def: rollItemOfRarity(candidates, finalRarity, r, category) }
+  const shift = outcome === 'crit' ? 2 : outcome === 'success' ? 1 : -1
+  const target = rarityAt(rarityIndex(plan.rarity) + shift)
+  const candidates = pool.filter((p) => !p.isJoker && p.category === plan.category && !p.subtype)
+  return { outcome, def: rollItemOfRarity(candidates.length ? candidates : pool, target, r, candidates.length ? plan.category : undefined) }
 }
 
-// ─── Elemental reactions & damage ──────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Combat dice: Attack / Defend / Skill / Crit(×2) / Element / Miss
+// ═══════════════════════════════════════════════════════════════════════════════
 
-export const ELEMENT_META: Record<Element, { icon: string; color: string }> = {
-  fire: { icon: '🔥', color: 'text-orange-400' },
-  water: { icon: '💧', color: 'text-sky-400' },
-  wind: { icon: '🌪️', color: 'text-emerald-300' },
-  lightning: { icon: '⚡', color: 'text-yellow-300' },
+export const COMBAT_FACES: CombatFace[] = ['attack', 'defend', 'skill', 'crit', 'element', 'miss']
+export const FACE_META: Record<CombatFace, { icon: string; label: string; color: string }> = {
+  attack: { icon: '⚔️', label: 'Attack', color: 'border-red-400' },
+  defend: { icon: '🛡️', label: 'Defend / Evade', color: 'border-sky-400' },
+  skill: { icon: '🔮', label: 'Magic / Skill', color: 'border-violet-400' },
+  crit: { icon: '💥', label: 'Crit ×2', color: 'border-amber-300' },
+  element: { icon: '🌀', label: 'Element', color: 'border-emerald-400' },
+  miss: { icon: '·', label: 'Miss / Blank', color: 'border-slate-600' },
+}
+
+export const rollFace = (sharpEyes: boolean, r: Rng = rng): CombatFace => {
+  const f = r.pick(COMBAT_FACES)
+  return sharpEyes && f === 'miss' ? 'attack' : f
+}
+
+/** Group multiplier for matching combat symbols: pair ×2, triple ×4, four-of-a-kind ×10. */
+export function groupMultiplier(count: number, comboArtist: boolean) {
+  if (count >= 4) return 10
+  if (count === 3) return comboArtist ? 6 : 4
+  if (count === 2) return comboArtist ? 3 : 2
+  return 1
+}
+
+/** Crit faces stack: 1 → ×2, 2 → ×4, 3+ → ×10. */
+export const critMultiplier = (crits: number) => (crits >= 3 ? 10 : crits === 2 ? 4 : crits === 1 ? 2 : 1)
+
+export function groupFaces(faces: CombatFace[]) {
+  const m = new Map<CombatFace, number>()
+  faces.forEach((f) => m.set(f, (m.get(f) ?? 0) + 1))
+  return m
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Elements
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const ELEMENTS: Element[] = ['fire', 'water', 'wind', 'lightning']
+export const ELEMENT_META: Record<Element, { icon: string; color: string; psychic: string }> = {
+  fire: { icon: '🔥', color: 'text-orange-400', psychic: 'Pyrokinesis' },
+  water: { icon: '💧', color: 'text-sky-400', psychic: 'Hydrokinesis' },
+  wind: { icon: '🌪️', color: 'text-emerald-300', psychic: 'Aerokinesis' },
+  lightning: { icon: '⚡', color: 'text-yellow-300', psychic: 'Electrokinesis' },
 }
 
 export type Reaction = { id: 'firestorm' | 'electrocute' | 'steam'; name: string }
@@ -235,17 +359,13 @@ export function elementReaction(aura: Element | null, applied: Element | null): 
   const pair = new Set([aura, applied])
   if (pair.has('fire') && pair.has('wind')) return { id: 'firestorm', name: 'Firestorm' }
   if (pair.has('water') && pair.has('lightning')) return { id: 'electrocute', name: 'Electrocute' }
-  if (pair.has('fire') && pair.has('water')) return { id: 'steam', name: 'Steam Blast' }
+  if (pair.has('fire') && pair.has('water')) return { id: 'steam', name: 'Steam Shred' }
   return null
 }
 
-/** ×2 → ×4 → ×8 escalation for crit, reaction and chain. */
-export function comboMultiplier(crit: boolean, reaction: boolean, chain: number) {
-  const steps = (crit ? 1 : 0) + (reaction ? 1 : 0) + (chain >= 2 && (crit || reaction) ? 1 : 0)
-  return Math.min(8, Math.pow(2, steps))
-}
-
-// ─── Web Audio synthesizer ─────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Web Audio synthesizer
+// ═══════════════════════════════════════════════════════════════════════════════
 
 class Synth {
   private ctx: AudioContext | null = null
@@ -285,14 +405,19 @@ class Synth {
   hurt() { this.tone(120, 0.18, 'sawtooth', 0.08, 0, 50) }
   fail() { this.tone(300, 0.2, 'triangle', 0.06, 0, 120) }
   success() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.12, 'triangle', 0.05, i * 0.07)) }
-  /** Rising tone while a high-rarity slot is still hidden. */
-  buildup(dur = 1) { this.tone(110, dur, 'sawtooth', 0.025, 0, 440) }
+  coin() { this.tone(988, 0.05, 'square', 0.03); this.tone(1319, 0.08, 'square', 0.03, 0.05) }
+  /** Rising tone while a rarity slot is still being searched; intensity 0..5. */
+  buildup(dur: number, intensity: number) { this.tone(110 + intensity * 30, dur, 'sawtooth', 0.015 + intensity * 0.006, 0, 220 + intensity * 120) }
   /** Escalating chime per rarity tier. */
   chime(rarityIdx: number) {
-    const base = 440 * Math.pow(1.25, rarityIdx)
-    for (let i = 0; i <= rarityIdx; i++) this.tone(base * Math.pow(1.5, i), 0.18, 'triangle', 0.05, i * 0.08)
+    const base = 440 * Math.pow(1.2, rarityIdx)
+    for (let i = 0; i <= rarityIdx; i++) this.tone(base * Math.pow(1.5, i), 0.18, 'triangle', 0.05, i * 0.07)
   }
+  /** Rising-pitch fanfare for combo chains. */
+  combo(chain: number) { const b = 392 * Math.pow(1.12, Math.min(chain, 12)); [1, 1.25, 1.5, 2].forEach((m, i) => this.tone(b * m, 0.12, 'square', 0.045, i * 0.05)) }
+  ultimate() { [196, 262, 330, 392, 523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'sawtooth', 0.04, i * 0.06)) }
   jackpot() { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => this.tone(f, 0.2, 'square', 0.05, i * 0.09)) }
+  cursed() { this.tone(80, 0.8, 'sawtooth', 0.07, 0, 40); this.tone(83, 0.8, 'square', 0.04, 0, 41) }
   fade() { this.tone(440, 3, 'sine', 0.05, 0, 55) }
 }
 

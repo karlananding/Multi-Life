@@ -90,3 +90,43 @@ canvas {
   100% { opacity: 0; transform: translateY(-18px) scale(1.2); }
 }
 .spark { position: absolute; width: 3px; height: 3px; border-radius: 9999px; pointer-events: none; animation: spark-rise 1.4s ease-out infinite; }
+
+/* Dice overlay fade in/out over the stage */
+@keyframes overlay-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes overlay-flash { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.overlay-in { animation: overlay-in 0.25s ease-out both; }
+.overlay-flash { animation: overlay-flash 1.8s ease-in-out both; }
+
+/* 111: black/red distortion */
+@keyframes distort {
+  0%, 100% { transform: translate(0) skewX(0); filter: hue-rotate(0) contrast(1.4); }
+  20% { transform: translate(-6px, 2px) skewX(8deg); filter: hue-rotate(-30deg) contrast(2); }
+  40% { transform: translate(5px, -3px) skewX(-10deg); filter: invert(0.15) contrast(1.8); }
+  60% { transform: translate(-3px, 4px) skewX(5deg); }
+  80% { transform: translate(4px, -1px) skewX(-4deg); filter: hue-rotate(20deg); }
+}
+.distort { animation: distort 0.18s steps(2) infinite; }
+.distort-bg { background: repeating-linear-gradient(0deg, rgba(0,0,0,0.85) 0 3px, rgba(127,0,0,0.75) 3px 5px); }
+
+/* 222 → 666: increasingly bright glow + shake */
+.glow-2 { text-shadow: 0 0 8px #fde68a; }
+.glow-3 { text-shadow: 0 0 12px #fcd34d, 0 0 24px #f59e0b; }
+.glow-4 { text-shadow: 0 0 16px #fcd34d, 0 0 32px #f59e0b; animation: shake 0.4s infinite; }
+.glow-5 { text-shadow: 0 0 20px #fff7ae, 0 0 40px #fbbf24, 0 0 60px #f97316; animation: shake 0.3s infinite; }
+.glow-6 { text-shadow: 0 0 24px #fff, 0 0 48px #fde047, 0 0 80px #e879f9; animation: shake 0.22s infinite; }
+
+/* Full-screen ultimate cut-in */
+@keyframes cutin {
+  0% { transform: translateX(-110%) skewX(-12deg); }
+  15%, 80% { transform: translateX(0) skewX(-12deg); }
+  100% { transform: translateX(110%) skewX(-12deg); }
+}
+.cutin { animation: cutin 1.4s cubic-bezier(.2,.9,.3,1) both; }
+
+/* Vacuum loot: coins & XP gems fly into the left panel */
+@keyframes vacuum {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  20% { opacity: 1; transform: translate(var(--sx), var(--sy)) scale(1.2); }
+  100% { opacity: 0.2; transform: translate(var(--tx), var(--ty)) scale(0.5); }
+}
+.vacuum { position: absolute; animation: vacuum 0.95s cubic-bezier(.55,0,.9,.45) both; pointer-events: none; }

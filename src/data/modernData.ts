@@ -1,6 +1,6 @@
 import type {
-  CompanionDef, ContainerDef, ContainerKind, DungeonDef, EncounterCard, EnemyDef, ItemDef, OverlayKey,
-  Palette, SpriteBase,
+  CompanionDef, ContainerDef, ContainerKind, DungeonDef, DungeonModifier, EncounterCard, EnemyDef, ItemDef, OverlayKey,
+  Palette, Perk, Route, SpriteBase,
 } from '../types/game'
 
 // ─── 12x12 pixel matrices ('.' = transparent) ──────────────────────────────────
@@ -73,10 +73,11 @@ export const OVERLAY_GRIDS: Record<OverlayKey, string[]> = {
   coat: ['', '', '', '', '', '..mmmmmmmm..', '..mmkmmkmm..', '..mmmmmmmm..', '..mm....mm..', '..m......m..'],
   glasses: ['', '', '', '...kkkkkk...'],
   crown: ['...q.qq.q...', '...qqqqqq...'],
+  cap: ['...mmmmmm...', '..mmmmmmmm..'],
 }
 
 export const OVERLAY_DEFAULT: Record<OverlayKey, string> = {
-  bat: '#a16207', blade: '#e5e7eb', gun: '#374151', vest: '#4b5563', coat: '#1e293b', glasses: '#0f172a', crown: '#facc15',
+  bat: '#a16207', blade: '#e5e7eb', gun: '#374151', vest: '#4b5563', coat: '#1e293b', glasses: '#0f172a', crown: '#facc15', cap: '#dc2626',
 }
 
 const skin = '#f2c79e'
@@ -93,274 +94,299 @@ export const DESCENDANT_SHEET = 'Pier'
 
 export const HERO_NAMES = ['Min-jun', 'Seo-yeon', 'Alex Park', 'Ji-ho', 'Riley Kim', 'Ha-eun', 'Jordan Lee', 'Do-yun', 'Sam Choi', 'Yuna']
 
-// ─── Containers ────────────────────────────────────────────────────────────────
+export const RECRUIT_SHEETS = ['Ash', 'Bob', 'Dan', 'Lucy', 'Molly', 'Amelia', 'Rob', 'Kid_Mitty', 'Chef_Lucy', 'Kid_Abby']
+export const MERCHANT_SHEET = 'Fishmonger_1'
+export const RECRUIT_NAMES = ['Office Worker Kim', 'Delivery Rider Park', 'Night-Shift Nurse Lee', 'Retired Boxer Choi', 'Café Owner Han', 'Streamer Jung', 'Taxi Driver Oh', 'Student Council Yoon', 'Ex-Cop Seo', 'Street Busker Kang']
+
+// ─── Containers (MW4 DMZ-style grids) ──────────────────────────────────────────
 
 export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
-  clothes: { kind: 'clothes', label: 'Floor Clothes', cols: 1, rows: 1, icon: '👕' },
-  pouch: { kind: 'pouch', label: 'Pouch', cols: 1, rows: 1, icon: '👝' },
-  backpack: { kind: 'backpack', label: 'Backpack', cols: 1, rows: 2, icon: '🎒' },
-  drawer: { kind: 'drawer', label: 'Desk Drawer', cols: 2, rows: 1, icon: '🗄️' },
-  firstaid: { kind: 'firstaid', label: 'First-Aid Kit', cols: 2, rows: 2, icon: '🧰' },
-  cabinet: { kind: 'cabinet', label: 'Steel Cabinet', cols: 2, rows: 4, icon: '🗃️' },
-  vault: { kind: 'vault', label: 'Secret Vault', cols: 3, rows: 3, icon: '🔐' },
-  corpseHuman: { kind: 'corpseHuman', label: 'Corpse (head to toe)', cols: 1, rows: 4, icon: '🧍' },
-  corpseMonster: { kind: 'corpseMonster', label: 'Monster Remains', cols: 2, rows: 2, icon: '🦴' },
+  clothes: { kind: 'clothes', label: 'Pile of Clothes', cols: 1, rows: 1, icon: '👕', table: 'standard' },
+  bag: { kind: 'bag', label: 'Standard Bag', cols: 1, rows: 2, icon: '🎒', table: 'standard' },
+  drawer: { kind: 'drawer', label: 'Standard Drawer', cols: 2, rows: 1, icon: '🗄️', table: 'standard' },
+  rareSafe: { kind: 'rareSafe', label: 'Rare Safe', cols: 2, rows: 2, icon: '🧰', table: 'rareSafe' },
+  uniqueCabinet: { kind: 'uniqueCabinet', label: 'Unique Cabinet', cols: 2, rows: 3, icon: '🗃️', table: 'highRarity' },
+  legendaryCabinet: { kind: 'legendaryCabinet', label: 'Legendary Cabinet', cols: 2, rows: 4, icon: '🗄️', table: 'highRarity' },
+  mythicBox: { kind: 'mythicBox', label: 'Mythic Box', cols: 1, rows: 1, icon: '🎁', table: 'mythic' },
+  vault: { kind: 'vault', label: 'Secret Vault', cols: 3, rows: 3, icon: '🔐', table: 'secret' },
+  corpseHuman: { kind: 'corpseHuman', label: 'Corpse (head to toe)', cols: 1, rows: 4, icon: '🧍', table: 'standard' },
+  corpseMonster: { kind: 'corpseMonster', label: 'Monster Remains', cols: 2, rows: 2, icon: '🦴', table: 'standard' },
 }
 
-// ─── Items (32 across 5 rarities) ──────────────────────────────────────────────
+/** Chance that any room spawns a hidden 1×1 Mythic Box. */
+export const MYTHIC_BOX_CHANCE = 0.005
 
-export const ITEMS: ItemDef[] = [
-  // Common
-  { id: 'bat', name: 'Baseball Bat', category: 'weapon', rarity: 'common', icon: '🏏', desc: 'Dented aluminium. Reliable.', atk: 4, overlay: 'bat', color: '#a16207' },
-  { id: 'pipe', name: 'Rusty Pipe', category: 'weapon', rarity: 'common', icon: '🔧', desc: 'Tetanus included free of charge.', atk: 5, overlay: 'bat', color: '#78716c' },
-  { id: 'hoodie', name: 'Hoodie', category: 'armor', rarity: 'common', icon: '🧥', desc: 'Comfort is a kind of armour.', def: 2, overlay: 'coat', color: '#6b7280' },
-  { id: 'padded', name: 'Padded Jacket', category: 'armor', rarity: 'common', icon: '🧥', desc: 'Puffy enough to stop a punch.', def: 3, overlay: 'vest', color: '#0ea5e9' },
-  { id: 'watch', name: 'Cheap Watch', category: 'accessory', rarity: 'common', icon: '⌚', desc: 'Always 3 minutes fast.', bonus: { AGI: 1 } },
-  { id: 'backpack', name: 'Backpack', category: 'bag', rarity: 'common', icon: '🎒', desc: 'School bag. 8 slots.', bagSlots: 8 },
-  { id: 'energy', name: 'Energy Drink', category: 'consumable', rarity: 'common', icon: '🥤', desc: 'Restores 15 HP. Heart races.', heal: 15 },
-  { id: 'bandage', name: 'Bandage', category: 'consumable', rarity: 'common', icon: '🩹', desc: 'Restores 25 HP.', heal: 25 },
-  // Rare
-  { id: 'katana', name: 'Replica Katana', category: 'weapon', rarity: 'rare', icon: '🗡️', desc: 'Bought online. Surprisingly sharp.', atk: 9, overlay: 'blade', color: '#e5e7eb' },
-  { id: 'taser', name: 'Police Taser', category: 'weapon', rarity: 'rare', icon: '🔫', desc: 'Lightning element.', atk: 7, element: 'lightning', overlay: 'gun', color: '#facc15' },
-  { id: 'hose', name: 'Pressure Hose', category: 'weapon', rarity: 'rare', icon: '🚿', desc: 'Water element.', atk: 7, element: 'water', overlay: 'gun', color: '#38bdf8' },
+// ─── Items (Supernatural Modern era, 6 tiers) ──────────────────────────────────
+
+type I = Omit<ItemDef, 'era'>
+const ITEM_LIST: I[] = [
+  // Weapons
+  { id: 'bat', name: 'Baseball Bat', category: 'weapon', rarity: 'common', icon: '🏏', desc: 'Dented aluminium.', atk: 4, overlay: 'bat', color: '#a16207' },
+  { id: 'pipe', name: 'Rusty Pipe', category: 'weapon', rarity: 'common', icon: '🔧', desc: 'Tetanus included.', atk: 5, overlay: 'bat', color: '#78716c' },
+  { id: 'katana', name: 'Replica Katana', category: 'weapon', rarity: 'rare', icon: '🗡️', desc: 'Surprisingly sharp.', atk: 9, overlay: 'blade', color: '#e5e7eb' },
+  { id: 'taser', name: 'Police Taser', category: 'weapon', rarity: 'rare', icon: '🔫', desc: 'Lightning element.', atk: 8, element: 'lightning', overlay: 'gun', color: '#facc15' },
+  { id: 'hose', name: 'Pressure Hose', category: 'weapon', rarity: 'rare', icon: '🚿', desc: 'Water element.', atk: 8, element: 'water', overlay: 'gun', color: '#38bdf8' },
+  { id: 'molotov', name: 'Molotov Launcher', category: 'weapon', rarity: 'epic', icon: '🍾', desc: 'Fire element.', atk: 14, element: 'fire', overlay: 'gun', color: '#ea580c' },
+  { id: 'psiblade', name: 'Psi-Edge Blade', category: 'weapon', rarity: 'epic', icon: '🔪', desc: 'Focuses psychic force.', atk: 15, bonus: { INT: 1 }, overlay: 'blade', color: '#c084fc' },
+  { id: 'flamer', name: 'Improvised Flamethrower', category: 'weapon', rarity: 'unique', icon: '🔥', desc: 'Fire element.', atk: 21, element: 'fire', overlay: 'gun', color: '#f97316' },
+  { id: 'blower', name: 'Industrial Leaf Blower', category: 'weapon', rarity: 'unique', icon: '🌪️', desc: 'Wind element.', atk: 20, element: 'wind', overlay: 'gun', color: '#22c55e' },
+  { id: 'railgun', name: 'Prototype Railgun', category: 'weapon', rarity: 'legendary', icon: '⚡', desc: 'Lightning element.', atk: 32, element: 'lightning', overlay: 'gun', color: '#a78bfa' },
+  { id: 'slayer', name: 'Dictator-Slayer', category: 'weapon', rarity: 'mythic', icon: '⚔️', desc: 'Fire element. Forged for one purpose.', atk: 48, element: 'fire', bonus: { STR: 2 }, overlay: 'blade', color: '#f43f5e' },
+  // Helmets
+  { id: 'cap', name: 'Baseball Cap', category: 'helmet', rarity: 'common', icon: '🧢', desc: 'Keeps the sun out.', def: 1, overlay: 'cap', color: '#dc2626' },
+  { id: 'bikehelm', name: 'Bike Helmet', category: 'helmet', rarity: 'rare', icon: '⛑️', desc: 'Safety first.', def: 3, overlay: 'cap', color: '#f8fafc' },
+  { id: 'riothelm', name: 'Riot Helmet', category: 'helmet', rarity: 'epic', icon: '🪖', desc: 'Visor down.', def: 5, bonus: { VIT: 1 }, overlay: 'cap', color: '#1e3a8a' },
+  { id: 'tachelm', name: 'Tactical Helmet', category: 'helmet', rarity: 'unique', icon: '🪖', desc: 'Night-vision mount.', def: 8, bonus: { AGI: 1 }, overlay: 'cap', color: '#14532d' },
+  { id: 'psicrown', name: 'Psionic Crown', category: 'helmet', rarity: 'legendary', icon: '👑', desc: 'Amplifies thought.', def: 12, bonus: { INT: 3 }, overlay: 'crown', color: '#a855f7' },
+  { id: 'halo', name: 'Halo of Will', category: 'helmet', rarity: 'mythic', icon: '😇', desc: 'Unbreakable resolve.', def: 18, bonus: { VIT: 2, LUK: 2 }, overlay: 'crown', color: '#fde047' },
+  // Armor
+  { id: 'hoodie', name: 'Hoodie', category: 'armor', rarity: 'common', icon: '🧥', desc: 'Comfort is armour.', def: 2, overlay: 'coat', color: '#6b7280' },
+  { id: 'padded', name: 'Padded Jacket', category: 'armor', rarity: 'common', icon: '🧥', desc: 'Stops a punch.', def: 3, overlay: 'vest', color: '#0ea5e9' },
   { id: 'riot', name: 'Riot Vest', category: 'armor', rarity: 'rare', icon: '🦺', desc: 'Property of the precinct.', def: 6, overlay: 'vest', color: '#1e3a8a' },
+  { id: 'hazmatsuit', name: 'Hazmat Suit', category: 'armor', rarity: 'epic', icon: '🥼', desc: 'Sealed and sturdy.', def: 10, bonus: { VIT: 1 }, overlay: 'coat', color: '#facc15' },
+  { id: 'kevlar', name: 'Kevlar Suit', category: 'armor', rarity: 'unique', icon: '🥋', desc: 'Stops most bullets.', def: 15, bonus: { VIT: 1 }, overlay: 'vest', color: '#14532d' },
+  { id: 'exo', name: 'Exo-Frame', category: 'armor', rarity: 'legendary', icon: '🤖', desc: 'Servo-assisted plating.', def: 22, bonus: { STR: 2 }, overlay: 'coat', color: '#94a3b8' },
+  { id: 'aegis', name: 'Aegis Nanoweave', category: 'armor', rarity: 'mythic', icon: '🛡️', desc: 'All stats up.', def: 32, bonus: { STR: 1, VIT: 2, INT: 1, AGI: 1, LUK: 1 }, overlay: 'coat', color: '#fde047' },
+  // Accessories
+  { id: 'watch', name: 'Cheap Watch', category: 'accessory', rarity: 'common', icon: '⌚', desc: 'Always 3 minutes fast.', bonus: { AGI: 1 } },
   { id: 'ring', name: 'Lucky Ring', category: 'accessory', rarity: 'rare', icon: '💍', desc: 'Found in a fountain.', bonus: { LUK: 2 } },
-  { id: 'tacvest', name: 'Tactical Vest', category: 'bag', rarity: 'rare', icon: '🦺', desc: 'MOLLE webbing. 12 slots.', bagSlots: 12 },
-  { id: 'medkit', name: 'Medkit', category: 'consumable', rarity: 'rare', icon: '💊', desc: 'Restores 50 HP.', heal: 50 },
-  { id: 'gem', name: 'Mysterious Gem', category: 'misc', rarity: 'rare', icon: '💎', desc: 'It hums when held near other things.', isJoker: true },
-  // Unique
-  { id: 'flamer', name: 'Improvised Flamethrower', category: 'weapon', rarity: 'unique', icon: '🔥', desc: 'Fire element.', atk: 14, element: 'fire', overlay: 'gun', color: '#f97316' },
-  { id: 'blower', name: 'Industrial Leaf Blower', category: 'weapon', rarity: 'unique', icon: '🌪️', desc: 'Wind element.', atk: 12, element: 'wind', overlay: 'gun', color: '#22c55e' },
-  { id: 'kevlar', name: 'Kevlar Suit', category: 'armor', rarity: 'unique', icon: '🥋', desc: 'Stops most bullets.', def: 10, bonus: { VIT: 1 }, overlay: 'vest', color: '#14532d' },
+  { id: 'talisman', name: 'Storm Talisman', category: 'accessory', rarity: 'epic', icon: '🧿', desc: 'Wind element. AGI up.', bonus: { AGI: 2 }, element: 'wind' },
   { id: 'glasses', name: 'Smart Glasses', category: 'accessory', rarity: 'unique', icon: '🕶️', desc: 'HUD overlay: INT up.', bonus: { INT: 3 }, overlay: 'glasses' },
-  { id: 'rucksack', name: "Hiker's Rucksack", category: 'bag', rarity: 'unique', icon: '🎒', desc: '16 slots.', bagSlots: 16 },
-  { id: 'stim', name: 'Combat Stim', category: 'consumable', rarity: 'unique', icon: '💉', desc: 'Restores 80 HP and 20 MP.', heal: 80 },
-  { id: 'lottery', name: 'Winning Lottery Ticket', category: 'misc', rarity: 'unique', icon: '🎟️', desc: 'Nobody ever cashed it in.', isJoker: true },
-  // Legendary
-  { id: 'railgun', name: 'Prototype Railgun', category: 'weapon', rarity: 'legendary', icon: '⚡', desc: 'Lightning element.', atk: 24, element: 'lightning', overlay: 'gun', color: '#a78bfa' },
-  { id: 'exo', name: 'Exo-Frame', category: 'armor', rarity: 'legendary', icon: '🤖', desc: 'Servo-assisted plating.', def: 18, bonus: { STR: 2 }, overlay: 'coat', color: '#94a3b8' },
-  { id: 'key', name: 'Key of Liberation', category: 'accessory', rarity: 'legendary', icon: '🗝️', desc: 'A key to no door in this world.', bonus: { LUK: 3 }, relic: 'liberation', diceAura: 'gold' },
   { id: 'hydro', name: 'Hydro Core', category: 'accessory', rarity: 'legendary', icon: '🌊', desc: 'Water element. INT up.', bonus: { INT: 4 }, element: 'water' },
+  { id: 'heart', name: 'Heart of the City', category: 'accessory', rarity: 'mythic', icon: '💖', desc: 'Every stat surges.', bonus: { STR: 3, VIT: 3, INT: 3, AGI: 3, LUK: 3 } },
+  // Bags (Pocket 4 → 8 → 12 → 14 → 16 → 20 → 24)
+  { id: 'backpack', name: 'Backpack', category: 'bag', rarity: 'common', icon: '🎒', desc: '8 slots.', bagSlots: 8 },
+  { id: 'tacvest', name: 'Tactical Vest', category: 'bag', rarity: 'rare', icon: '🦺', desc: '12 slots.', bagSlots: 12 },
+  { id: 'duffel', name: 'Duffel Bag', category: 'bag', rarity: 'epic', icon: '👜', desc: '14 slots.', bagSlots: 14 },
+  { id: 'rucksack', name: "Hiker's Rucksack", category: 'bag', rarity: 'unique', icon: '🎒', desc: '16 slots.', bagSlots: 16 },
   { id: 'subspace', name: 'Subspace Pouch', category: 'bag', rarity: 'legendary', icon: '🌀', desc: 'Bigger inside. 20 slots.', bagSlots: 20 },
-  { id: 'panacea', name: 'Panacea', category: 'consumable', rarity: 'legendary', icon: '🧪', desc: 'Full heal. Cleanses curses.', heal: 9999, cleanse: true },
-  // Mythic
-  { id: 'slayer', name: 'Dictator-Slayer', category: 'weapon', rarity: 'mythic', icon: '⚔️', desc: 'Fire element. Forged for one purpose.', atk: 40, element: 'fire', overlay: 'blade', color: '#f43f5e' },
-  { id: 'aegis', name: 'Aegis Nanoweave', category: 'armor', rarity: 'mythic', icon: '🛡️', desc: 'All stats up.', def: 30, bonus: { STR: 1, VIT: 2, INT: 1, AGI: 1, LUK: 1 }, overlay: 'coat', color: '#fde047' },
-  { id: 'loaded', name: 'Loaded Die of Fate', category: 'accessory', rarity: 'mythic', icon: '🎲', desc: 'Fate bends.', bonus: { LUK: 6 }, diceAura: 'mythic' },
   { id: 'pocketdim', name: 'Pocket Dimension', category: 'bag', rarity: 'mythic', icon: '🌌', desc: '24 slots.', bagSlots: 24 },
-  { id: 'phoenix', name: 'Phoenix Serum', category: 'consumable', rarity: 'mythic', icon: '🐦‍🔥', desc: 'Full heal, cleanse, rebirth.', heal: 9999, cleanse: true },
+  // Relics (3 relic slots)
+  { id: 'pebble', name: 'Lucky Pebble', category: 'relic', rarity: 'common', icon: '🪨', desc: 'LUK +1.', bonus: { LUK: 1 }, relic: 'luck' },
+  { id: 'coin', name: 'Two-Headed Coin', category: 'relic', rarity: 'rare', icon: '🪙', desc: 'LUK +2.', bonus: { LUK: 2 }, relic: 'luck', diceAura: 'gold' },
+  { id: 'fourthdie', name: 'The Fourth Die', category: 'relic', rarity: 'epic', icon: '🎲', desc: 'Roll +1 die (exploration and combat).', relic: 'extraDie', diceAura: 'psychic' },
+  { id: 'fang', name: 'Vampire Fang', category: 'relic', rarity: 'epic', icon: '🦷', desc: 'Heal 15% of damage dealt.', relic: 'lifesteal' },
+  { id: 'charm', name: 'Combo Charm', category: 'relic', rarity: 'unique', icon: '📿', desc: 'Every combo chain multiplier +1 step.', relic: 'comboBoost' },
+  { id: 'barrier', name: 'Psi Barrier Core', category: 'relic', rarity: 'unique', icon: '🔰', desc: 'Start each fight with a barrier.', relic: 'shield' },
+  { id: 'feather', name: 'Phoenix Feather', category: 'relic', rarity: 'legendary', icon: '🪶', desc: 'Revive once per fight at 30% HP.', relic: 'revive' },
+  { id: 'key', name: 'Key of Liberation', category: 'relic', rarity: 'legendary', icon: '🗝️', desc: 'A key to no door in this world.', bonus: { LUK: 3 }, relic: 'liberation', diceAura: 'gold' },
+  { id: 'loaded', name: 'Loaded Die of Fate', category: 'relic', rarity: 'mythic', icon: '🎲', desc: 'Roll +1 die. LUK +6.', bonus: { LUK: 6 }, relic: 'extraDie', diceAura: 'mythic' },
+  // Consumables
+  { id: 'energy', name: 'Energy Drink', category: 'consumable', rarity: 'common', icon: '🥤', desc: 'Restores 20 HP.', heal: 20 },
+  { id: 'bandage', name: 'Bandage', category: 'consumable', rarity: 'common', icon: '🩹', desc: 'Restores 30 HP. Treats injuries.', heal: 30 },
+  { id: 'medkit', name: 'Medkit', category: 'consumable', rarity: 'rare', icon: '💊', desc: 'Restores 70 HP.', heal: 70 },
+  { id: 'psitonic', name: 'Psi Tonic', category: 'consumable', rarity: 'epic', icon: '🧃', desc: 'Restores 40 MP and 60 HP.', heal: 60, mp: 40 },
+  { id: 'stim', name: 'Combat Stim', category: 'consumable', rarity: 'unique', icon: '💉', desc: 'Restores 150 HP and 30 MP.', heal: 150, mp: 30 },
+  { id: 'panacea', name: 'Panacea', category: 'consumable', rarity: 'legendary', icon: '🧪', desc: 'Full heal. Cleanses curses.', heal: 9999, cleanse: true },
+  { id: 'phoenix', name: 'Phoenix Serum', category: 'consumable', rarity: 'mythic', icon: '🐦‍🔥', desc: 'Full heal, cleanse, +1 tier to every stat.', heal: 9999, cleanse: true },
+  // Fish (Compendium)
+  { id: 'carp', name: 'Sewer Carp', category: 'consumable', subtype: 'fish', rarity: 'common', icon: '🐟', desc: 'Edible. Probably.', heal: 15 },
+  { id: 'catfish', name: 'Han River Catfish', category: 'consumable', subtype: 'fish', rarity: 'common', icon: '🐟', desc: 'A local legend.', heal: 20 },
+  { id: 'eel', name: 'Neon Eel', category: 'consumable', subtype: 'fish', rarity: 'rare', icon: '🐍', desc: 'Glows in the dark.', heal: 35, mp: 10 },
+  { id: 'koi', name: 'Glowing Koi', category: 'consumable', subtype: 'fish', rarity: 'epic', icon: '🎏', desc: 'Psychic scales.', heal: 50, mp: 25 },
+  { id: 'piranha', name: 'Mutant Piranha', category: 'consumable', subtype: 'fish', rarity: 'unique', icon: '🐡', desc: 'Bites back.', heal: 80 },
+  // Dishes (Compendium)
+  { id: 'ramen', name: 'Instant Ramen', category: 'consumable', subtype: 'dish', rarity: 'common', icon: '🍜', desc: 'Restores 25 HP.', heal: 25 },
+  { id: 'tteok', name: 'Tteokbokki', category: 'consumable', subtype: 'dish', rarity: 'common', icon: '🍢', desc: 'Spicy. +30 HP.', heal: 30 },
+  { id: 'kimchi', name: 'Kimchi Stew', category: 'consumable', subtype: 'dish', rarity: 'rare', icon: '🍲', desc: 'Soul food. +50 HP.', heal: 50 },
+  { id: 'bulgogi', name: 'Bulgogi Plate', category: 'consumable', subtype: 'dish', rarity: 'epic', icon: '🥩', desc: '+80 HP, +20 MP.', heal: 80, mp: 20 },
+  { id: 'samgye', name: 'Samgyetang', category: 'consumable', subtype: 'dish', rarity: 'unique', icon: '🍗', desc: 'Restorative. +150 HP.', heal: 150 },
+  // Misc (hidden Jokers — unlisted effect)
+  { id: 'gem', name: 'Mysterious Gem', category: 'misc', rarity: 'epic', icon: '💎', desc: 'It hums softly.', isJoker: true },
+  { id: 'lottery', name: 'Winning Lottery Ticket', category: 'misc', rarity: 'unique', icon: '🎟️', desc: 'Nobody ever cashed it in.', isJoker: true },
+  { id: 'junk', name: 'Shiny Junk', category: 'misc', rarity: 'common', icon: '🥫', desc: 'Your pet seems proud of it.' },
 ]
 
+export const ITEMS: ItemDef[] = ITEM_LIST.map((i) => ({ ...i, era: 'modern' }))
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
+/** Items that can drop from containers (pet junk excluded). */
+export const LOOT_POOL: ItemDef[] = ITEMS.filter((i) => i.id !== 'junk')
+export const FISH = ITEMS.filter((i) => i.subtype === 'fish')
+export const DISHES = ITEMS.filter((i) => i.subtype === 'dish')
+export const RELICS = ITEMS.filter((i) => i.category === 'relic')
+
+/** Merchant prices by rarity (sell); buying costs ×2.5. */
+export const SELL_PRICE = { common: 5, rare: 12, epic: 25, unique: 50, legendary: 120, mythic: 300 } as const
 
 // ─── Enemies ───────────────────────────────────────────────────────────────────
 
 const H = (b: string, s: string, h = '#1f2937', p = '#1f2937'): Palette => ({ h, s, e: '#ef4444', b, p, f: '#111827' })
 
-export const ENEMIES: EnemyDef[] = [
-  { id: 'zombie', name: 'Feral Patient', hp: 28, atk: 7, def: 1, sprite: { sheet: 'Zombie', base: 'humanoid', palette: H('#e2e8f0', '#84cc16', '#365314', '#94a3b8') } },
-  { id: 'orderly', name: 'Rogue Orderly', hp: 34, atk: 8, def: 2, element: 'water', sprite: { sheet: 'Doctor_2', base: 'humanoid', palette: H('#5eead4', skin, '#111827', '#5eead4') } },
-  { id: 'cop', name: 'Corrupt Cop', hp: 40, atk: 9, def: 3, element: 'lightning', sprite: { sheet: 'Bouncer', base: 'humanoid', palette: H('#1e3a8a', skin), overlays: ['gun'] } },
-  { id: 'riotdrone', name: 'Riot Drone', hp: 30, atk: 10, def: 4, element: 'lightning', sprite: { base: 'drone', palette: { m: '#94a3b8', d: '#334155', e: '#f87171' } } },
-  { id: 'mutant', name: 'Lab Mutant', hp: 50, atk: 11, def: 2, element: 'water', sprite: { base: 'blob', palette: { g: '#a855f7', e: '#fef08a', m: '#3b0764' } } },
-  { id: 'labdrone', name: 'Containment Drone', hp: 38, atk: 12, def: 5, element: 'fire', sprite: { base: 'drone', palette: { m: '#fbbf24', d: '#7c2d12', e: '#22d3ee' } } },
-  { id: 'shark', name: 'Loan Shark', hp: 46, atk: 12, def: 4, element: 'water', sprite: { sheet: 'Conference_man', base: 'humanoid', palette: H('#111827', skin, '#d4d4d8', '#111827'), overlays: ['glasses'] } },
-  { id: 'wraith', name: 'Debt Wraith', hp: 42, atk: 14, def: 2, element: 'wind', sprite: { base: 'blob', palette: { g: '#64748b', e: '#22d3ee', m: '#0f172a' } } },
-  { id: 'soldier', name: 'Rogue Soldier', hp: 70, atk: 18, def: 8, element: 'fire', sprite: { sheet: 'Prisoner_1', base: 'humanoid', palette: H('#3f6212', skin, '#3f6212', '#365314'), overlays: ['vest', 'gun'] } },
-  { id: 'mech', name: 'Sentry Mech', hp: 80, atk: 20, def: 12, element: 'lightning', sprite: { base: 'drone', palette: { m: '#ef4444', d: '#3f3f46', e: '#fde047' } } },
-  { id: 'biomutant', name: 'Bio-Hazard Abomination', hp: 90, atk: 19, def: 6, element: 'water', sprite: { base: 'blob', palette: { g: '#65a30d', e: '#f43f5e', m: '#1a2e05' } } },
-  { id: 'hazmat', name: 'Hazmat Enforcer', hp: 72, atk: 18, def: 10, element: 'fire', sprite: { sheet: 'Butcher', base: 'humanoid', palette: H('#facc15', '#fde68a', '#facc15', '#ca8a04') } },
-  { id: 'grey', name: 'Grey Visitor', hp: 85, atk: 22, def: 8, element: 'lightning', sprite: { sheet: 'Witch', base: 'humanoid', palette: { h: '#9ca3af', s: '#9ca3af', e: '#020617', b: '#475569', p: '#334155', f: '#1e293b' } } },
-  { id: 'saucer', name: 'Probe Saucer', hp: 75, atk: 24, def: 10, element: 'wind', sprite: { base: 'drone', palette: { m: '#a3e635', d: '#64748b', e: '#4ade80' } } },
-  { id: 'guard', name: 'Fortress Elite', hp: 120, atk: 22, def: 12, element: 'lightning', sprite: { sheet: 'Prisoner_2', base: 'humanoid', palette: H('#7f1d1d', skin, '#111827', '#111827'), overlays: ['vest', 'blade'] } },
-  { id: 'dictator', name: 'The World Dictator', hp: 420, atk: 24, def: 12, element: 'fire', boss: true, sprite: { sheet: 'Edward', base: 'humanoid', palette: H('#7f1d1d', '#e7c6a0', '#e5e7eb', '#0f172a'), overlays: ['coat', 'crown'] } },
+type E = Omit<EnemyDef, 'era'>
+const ENEMY_LIST: E[] = [
+  { id: 'zombie', name: 'Feral Patient', maskName: 'Frightened Patient', hp: 55, atk: 11, def: 2, sprite: { base: 'humanoid', sheet: 'Zombie', palette: H('#e2e8f0', '#84cc16', '#365314', '#94a3b8') } },
+  { id: 'orderly', name: 'Rogue Orderly', maskName: 'Hospital Orderly', hp: 65, atk: 13, def: 4, element: 'water', sprite: { base: 'humanoid', sheet: 'Doctor_2', palette: H('#5eead4', skin, '#111827', '#5eead4') } },
+  { id: 'cop', name: 'Corrupt Cop', maskName: 'Honest Officer', hp: 80, atk: 15, def: 6, element: 'lightning', sprite: { base: 'humanoid', sheet: 'Bouncer', palette: H('#1e3a8a', skin), overlays: ['gun'] } },
+  { id: 'riotdrone', name: 'Riot Drone', hp: 60, atk: 16, def: 8, element: 'lightning', monster: true, sprite: { base: 'drone', palette: { m: '#94a3b8', d: '#334155', e: '#f87171' } } },
+  { id: 'mutant', name: 'Lab Mutant', hp: 100, atk: 18, def: 5, element: 'water', monster: true, sprite: { base: 'blob', palette: { g: '#a855f7', e: '#fef08a', m: '#3b0764' } } },
+  { id: 'labdrone', name: 'Containment Drone', hp: 75, atk: 19, def: 9, element: 'fire', monster: true, sprite: { base: 'drone', palette: { m: '#fbbf24', d: '#7c2d12', e: '#22d3ee' } } },
+  { id: 'shark', name: 'Loan Shark', maskName: 'Bank Clerk', hp: 90, atk: 19, def: 7, element: 'water', sprite: { base: 'humanoid', sheet: 'Conference_man', palette: H('#111827', skin, '#d4d4d8', '#111827'), overlays: ['glasses'] } },
+  { id: 'wraith', name: 'Debt Wraith', hp: 85, atk: 21, def: 4, element: 'wind', monster: true, sprite: { base: 'blob', palette: { g: '#64748b', e: '#22d3ee', m: '#0f172a' } } },
+  { id: 'rat', name: 'Tunnel Ratking', hp: 95, atk: 18, def: 5, element: 'water', monster: true, sprite: { base: 'blob', palette: { g: '#57534e', e: '#ef4444', m: '#1c1917' } } },
+  { id: 'thug', name: 'Subway Thug', maskName: 'Commuter', hp: 85, atk: 20, def: 6, element: 'fire', sprite: { base: 'humanoid', sheet: 'Prisoner_3', palette: H('#78350f', skin, '#111827', '#292524') } },
+  { id: 'soldier', name: 'Rogue Super-Soldier', maskName: 'Conscript', hp: 210, atk: 38, def: 18, element: 'fire', sprite: { base: 'humanoid', sheet: 'Prisoner_1', palette: H('#3f6212', skin, '#3f6212', '#365314'), overlays: ['vest', 'gun'] } },
+  { id: 'mech', name: 'Sentry Mech', hp: 240, atk: 42, def: 24, element: 'lightning', monster: true, sprite: { base: 'drone', palette: { m: '#ef4444', d: '#3f3f46', e: '#fde047' } } },
+  { id: 'biomutant', name: 'Bio-Hazard Abomination', hp: 270, atk: 40, def: 14, element: 'water', monster: true, sprite: { base: 'blob', palette: { g: '#65a30d', e: '#f43f5e', m: '#1a2e05' } } },
+  { id: 'hazmat', name: 'Hazmat Enforcer', maskName: 'Lab Technician', hp: 220, atk: 38, def: 20, element: 'fire', sprite: { base: 'humanoid', sheet: 'Butcher', palette: H('#facc15', '#fde68a', '#facc15', '#ca8a04') } },
+  { id: 'grey', name: 'Grey Visitor', maskName: 'Lost Tourist', hp: 260, atk: 46, def: 16, element: 'lightning', sprite: { base: 'humanoid', sheet: 'Witch', palette: { h: '#9ca3af', s: '#9ca3af', e: '#020617', b: '#475569', p: '#334155', f: '#1e293b' } } },
+  { id: 'saucer', name: 'Probe Saucer', hp: 230, atk: 50, def: 20, element: 'wind', monster: true, sprite: { base: 'drone', palette: { m: '#a3e635', d: '#64748b', e: '#4ade80' } } },
+  { id: 'mimic', name: 'Mimic Chest', hp: 120, atk: 26, def: 10, monster: true, sprite: { base: 'blob', palette: { g: '#a16207', e: '#fde047', m: '#451a03' } } },
+  { id: 'guard', name: 'Psychic Praetorian', maskName: 'Resistance Fighter', hp: 700, atk: 70, def: 34, element: 'lightning', sprite: { base: 'humanoid', sheet: 'Prisoner_2', palette: H('#7f1d1d', skin, '#111827', '#111827'), overlays: ['vest', 'blade'] } },
+  // Balanced so the average effective stat must be ≈ A-rank (32× F) to win.
+  { id: 'dictator', name: 'The World Dictator', maskName: 'Resistance Leader', hp: 3200, atk: 105, def: 48, element: 'fire', boss: true, sprite: { base: 'humanoid', sheet: 'Edward', palette: H('#7f1d1d', '#e7c6a0', '#e5e7eb', '#0f172a'), overlays: ['coat', 'crown'] } },
 ]
+export const ENEMIES: EnemyDef[] = ENEMY_LIST.map((e) => ({ ...e, era: 'modern' }))
 export const ENEMY_MAP: Record<string, EnemyDef> = Object.fromEntries(ENEMIES.map((e) => [e.id, e]))
 
-// ─── Companions (copyright-safe parody heroes) & pet ───────────────────────────
+// ─── Companions: rolled recruits + rare copyright-safe homage heroes ───────────
 
-export const COMPANIONS: CompanionDef[] = [
-  { id: 'supo', name: 'Supo-Man', title: 'The Caped Commuter', hp: 60, atk: 9, element: 'wind', trait: 'reckless', sprite: { sheet: 'Bruce', base: 'humanoid', palette: { h: '#111827', s: skin, e: '#111827', b: '#1d4ed8', p: '#dc2626', f: '#dc2626' } } },
-  { id: 'meow', name: 'Meow-Man', title: 'Night Prowler', hp: 45, atk: 8, element: 'lightning', trait: 'lucky', sprite: { sheet: 'Roki', base: 'humanoid', palette: { h: '#18181b', s: '#18181b', e: '#facc15', b: '#27272a', p: '#18181b', f: '#18181b' } } },
-  { id: 'yi', name: "Admiral Yi's Descendant", title: 'Turtle-Ship Tactician', hp: 55, atk: 8, element: 'water', trait: 'steady', sprite: { sheet: 'Samuel', base: 'humanoid', palette: { h: '#111827', s: skin, e: '#111827', b: '#991b1b', p: '#1e293b', f: '#111827' }, overlays: ['blade'] } },
-  { id: 'ajumma', name: 'Iron Ajumma', title: 'Market Street Brawler', hp: 70, atk: 10, element: 'fire', trait: 'reckless', sprite: { sheet: 'Old_woman_Jenny', base: 'humanoid', palette: { h: '#7c2d12', s: '#e8b48a', e: '#111827', b: '#db2777', p: '#7e22ce', f: '#f8fafc' } } },
-  { id: 'bulgogi', name: 'Doctor Bulgogi', title: 'Rogue Gastronomist', hp: 40, atk: 7, element: 'fire', trait: 'lucky', sprite: { sheet: 'Chef_Rob', base: 'humanoid', palette: { h: '#e5e7eb', s: skin, e: '#111827', b: '#f8fafc', p: '#334155', f: '#111827' }, overlays: ['glasses'] } },
+export const HOMAGE_HEROES: CompanionDef[] = [
+  { id: 'supo', name: 'Supo-Man', title: 'The Caped Commuter', hp: 220, atk: 34, element: 'wind', trait: 'reckless', homage: true, sprite: { base: 'humanoid', sheet: 'Bruce', palette: { h: '#111827', s: skin, e: '#111827', b: '#1d4ed8', p: '#dc2626', f: '#dc2626' } } },
+  { id: 'meow', name: 'Meow-Man', title: 'Night Prowler', hp: 160, atk: 30, element: 'lightning', trait: 'lucky', homage: true, sprite: { base: 'humanoid', sheet: 'Roki', palette: { h: '#18181b', s: '#18181b', e: '#facc15', b: '#27272a', p: '#18181b', f: '#18181b' } } },
+  { id: 'spider', name: 'Spider-Hero', title: 'Friendly Neighbourhood Wall-Crawler', hp: 170, atk: 30, element: 'wind', trait: 'loud', homage: true, sprite: { base: 'humanoid', palette: { h: '#dc2626', s: '#dc2626', e: '#f8fafc', b: '#1d4ed8', p: '#dc2626', f: '#dc2626' } } },
+  { id: 'ironsuit', name: 'Iron-Suit', title: 'Genius Tinkerer in Armour', hp: 200, atk: 36, element: 'fire', trait: 'dicer', homage: true, sprite: { base: 'humanoid', palette: { h: '#b91c1c', s: '#fbbf24', e: '#67e8f9', b: '#b91c1c', p: '#b91c1c', f: '#fbbf24' } } },
+  { id: 'yi', name: 'General Yi Sun-sin', title: 'Turtle-Ship Admiral', hp: 210, atk: 32, element: 'water', trait: 'steady', homage: true, sprite: { base: 'humanoid', sheet: 'Samuel', palette: { h: '#111827', s: skin, e: '#111827', b: '#991b1b', p: '#1e293b', f: '#111827' }, overlays: ['blade'] } },
+  { id: 'arthur', name: 'King Arthur', title: 'Once and Future King', hp: 230, atk: 33, element: 'lightning', trait: 'steady', homage: true, sprite: { base: 'humanoid', sheet: 'Old_man_Josh', palette: { h: '#fde047', s: skin, e: '#111827', b: '#94a3b8', p: '#1e3a8a', f: '#111827' }, overlays: ['blade', 'crown'] } },
+  { id: 'saintess', name: 'The Saintess', title: 'Healer of the Faithful', hp: 150, atk: 22, element: 'water', trait: 'lucky', homage: true, sprite: { base: 'humanoid', sheet: 'Nurse_1', palette: { h: '#fef3c7', s: skin, e: '#111827', b: '#f8fafc', p: '#f8fafc', f: '#fde047' } } },
+  { id: 'princess', name: 'Princess of Wisdom', title: 'Wielder of the Golden Triangle (inspired)', hp: 160, atk: 30, element: 'wind', trait: 'dicer', homage: true, sprite: { base: 'humanoid', palette: { h: '#fde047', s: skin, e: '#1d4ed8', b: '#e879f9', p: '#f8fafc', f: '#78350f' }, overlays: ['crown'] } },
+  { id: 'plumber', name: 'Mustache Plumber Bro', title: 'Mushroom-Kingdom Hero (inspired)', hp: 180, atk: 28, element: 'fire', trait: 'lucky', homage: true, sprite: { base: 'humanoid', palette: { h: '#dc2626', s: skin, e: '#111827', b: '#dc2626', p: '#1d4ed8', f: '#78350f' }, overlays: ['cap'] } },
+  { id: 'joan', name: 'Joan the Maid', title: 'Historical Warrior Saint', hp: 200, atk: 31, element: 'fire', trait: 'steady', homage: true, sprite: { base: 'humanoid', palette: { h: '#78350f', s: skin, e: '#111827', b: '#cbd5e1', p: '#1e3a8a', f: '#111827' }, overlays: ['blade'] } },
+  { id: 'wukong', name: 'Monkey King', title: 'Great Sage Equal to Heaven', hp: 190, atk: 35, element: 'wind', trait: 'reckless', homage: true, sprite: { base: 'humanoid', palette: { h: '#a16207', s: '#fcd34d', e: '#111827', b: '#dc2626', p: '#facc15', f: '#111827' }, overlays: ['crown'] } },
+  { id: 'holmes', name: 'Detective Holmes', title: 'Consulting Detective', hp: 140, atk: 24, element: 'lightning', trait: 'lucky', homage: true, sprite: { base: 'humanoid', palette: { h: '#57534e', s: skin, e: '#111827', b: '#78716c', p: '#44403c', f: '#111827' }, overlays: ['cap'] } },
 ]
 
 export const PET_SPRITE = { base: 'dog' as const, palette: { o: '#f59e0b', e: '#111827', n: '#111827', w: '#fef3c7' } }
 export const PET_NAME = 'Bori the Shiba'
 
-// ─── Dungeons ──────────────────────────────────────────────────────────────────
+// ─── Dungeons (Supernatural Modern) ────────────────────────────────────────────
 
-export const DUNGEONS: DungeonDef[] = [
-  {
-    id: 'bedroom', name: "Protagonist's Bedroom", icon: '🛏️', level: 0, highRisk: false, tutorial: true,
-    backdrop: 'from-indigo-950 via-slate-900 to-amber-950', scene: 'Generic_Home_1', decor: '🪟 🖥️ 🛏️ 📚', blurb: 'Where it all begins. Again.',
-    enemies: [], guardian: 'zombie',
-    objects: [
-      { id: 'desk', label: 'Desk', icon: '🗄️', container: 'drawer', x: 18, y: 58, fixed: ['bat', 'energy'] },
-      { id: 'closet', label: 'Closet', icon: '🚪', container: 'backpack', x: 78, y: 50, fixed: ['backpack', 'hoodie'] },
-      { id: 'floor', label: 'Floor Clothes', icon: '👕', container: 'clothes', x: 48, y: 82, fixed: ['bandage'] },
-    ],
-  },
-  {
-    id: 'hospital', name: 'General Hospital', icon: '🏥', level: 1, highRisk: false,
-    backdrop: 'from-teal-950 via-slate-900 to-emerald-950', scene: 'Museum_room_4', decor: '🚑 💉 🛏️ 🩺', blurb: 'Patients who never left.',
-    enemies: ['zombie', 'orderly'], guardian: 'orderly',
-    objects: [
-      { id: 'kit', label: 'First-Aid Kit', icon: '🧰', container: 'firstaid', x: 16, y: 55 },
-      { id: 'gurney', label: 'Gurney Clothes', icon: '👕', container: 'clothes', x: 45, y: 80 },
-      { id: 'nurse', label: "Nurse's Desk", icon: '🗄️', container: 'drawer', x: 80, y: 60 },
-      { id: 'secret', label: 'Morgue Vault', icon: '🔐', container: 'vault', x: 62, y: 30, secret: true },
-    ],
-  },
-  {
-    id: 'police', name: 'Police Precinct', icon: '🚓', level: 2, highRisk: false,
-    backdrop: 'from-blue-950 via-slate-900 to-slate-950', scene: 'Shooting_Range_Design', decor: '🚨 📁 🔦 🚔', blurb: 'Who polices the police?',
-    enemies: ['cop', 'riotdrone'], guardian: 'cop',
-    objects: [
-      { id: 'evidence', label: 'Evidence Cabinet', icon: '🗃️', container: 'cabinet', x: 14, y: 50 },
-      { id: 'locker', label: 'Locker', icon: '🎒', container: 'backpack', x: 50, y: 68 },
-      { id: 'desk', label: 'Sergeant Desk', icon: '🗄️', container: 'drawer', x: 82, y: 58 },
-      { id: 'secret', label: 'Seized Assets Vault', icon: '🔐', container: 'vault', x: 64, y: 28, secret: true },
-    ],
-  },
-  {
-    id: 'lab', name: 'Underground Lab', icon: '🧪', level: 3, highRisk: false,
-    backdrop: 'from-violet-950 via-slate-950 to-fuchsia-950', scene: 'Tv_Studio_Design', decor: '🧫 🧬 ⚗️ 🔬', blurb: 'Experiments gone loose.',
-    enemies: ['mutant', 'labdrone'], guardian: 'mutant',
-    objects: [
-      { id: 'specimen', label: 'Specimen Cabinet', icon: '🗃️', container: 'cabinet', x: 18, y: 50 },
-      { id: 'kit', label: 'Emergency Kit', icon: '🧰', container: 'firstaid', x: 78, y: 62 },
-      { id: 'coat', label: 'Lab Coat Pouch', icon: '👝', container: 'pouch', x: 48, y: 80 },
-      { id: 'secret', label: 'Cryo Vault', icon: '🔐', container: 'vault', x: 58, y: 28, secret: true },
-    ],
-  },
-  {
-    id: 'ruins', name: 'Financial Ruins', icon: '🏦', level: 3, highRisk: false,
-    backdrop: 'from-amber-950 via-stone-900 to-slate-950', scene: 'Condominium_Design', decor: '📉 💸 🏚️ 💼', blurb: 'The market crashed. Literally.',
-    enemies: ['shark', 'wraith'], guardian: 'shark',
-    objects: [
-      { id: 'vault', label: 'Bank Vault', icon: '🔐', container: 'vault', x: 16, y: 48 },
-      { id: 'desk', label: 'Teller Drawer', icon: '🗄️', container: 'drawer', x: 80, y: 60 },
-      { id: 'brief', label: 'Briefcase', icon: '💼', container: 'backpack', x: 48, y: 78 },
-      { id: 'secret', label: 'Offshore Vault', icon: '🔐', container: 'vault', x: 62, y: 28, secret: true },
-    ],
-  },
-  {
-    id: 'military', name: 'Military Base', icon: '🪖', level: 5, highRisk: true,
-    backdrop: 'from-lime-950 via-stone-900 to-zinc-950', scene: 'Gym', decor: '🚁 💣 📡 🛡️', blurb: 'HIGH RISK — Mythic drops possible.',
-    enemies: ['soldier', 'mech'], guardian: 'mech',
-    objects: [
-      { id: 'armory', label: 'Armory Cabinet', icon: '🗃️', container: 'cabinet', x: 15, y: 50 },
-      { id: 'ammo', label: 'Ammo Pouch', icon: '👝', container: 'pouch', x: 45, y: 80 },
-      { id: 'vault', label: 'Command Vault', icon: '🔐', container: 'vault', x: 80, y: 52 },
-      { id: 'secret', label: 'Black-Ops Vault', icon: '🔐', container: 'vault', x: 55, y: 26, secret: true },
-    ],
-  },
-  {
-    id: 'biolab', name: 'Bio Lab', icon: '☣️', level: 5, highRisk: true,
-    backdrop: 'from-green-950 via-zinc-950 to-lime-950', scene: 'Ice_Cream_Shop_Design', decor: '☣️ 🧪 🦠 🧯', blurb: 'HIGH RISK — Mythic drops possible.',
-    enemies: ['biomutant', 'hazmat'], guardian: 'biomutant',
-    objects: [
-      { id: 'kit', label: 'Decon Kit', icon: '🧰', container: 'firstaid', x: 18, y: 58 },
-      { id: 'cabinet', label: 'Sample Cabinet', icon: '🗃️', container: 'cabinet', x: 50, y: 62 },
-      { id: 'vault', label: 'Pathogen Vault', icon: '🔐', container: 'vault', x: 82, y: 48 },
-      { id: 'secret', label: 'Patient Zero Vault', icon: '🔐', container: 'vault', x: 38, y: 26, secret: true },
-    ],
-  },
-  {
-    id: 'area51', name: 'Area 51', icon: '👽', level: 6, highRisk: true,
-    backdrop: 'from-slate-950 via-emerald-950 to-black', scene: 'Museum_room_1', decor: '🛸 👽 📡 🌵', blurb: 'HIGH RISK — Mythic drops possible.',
-    enemies: ['grey', 'saucer'], guardian: 'saucer',
-    objects: [
-      { id: 'hangar', label: 'Hangar Cabinet', icon: '🗃️', container: 'cabinet', x: 14, y: 52 },
-      { id: 'crate', label: 'Alien Crate', icon: '🎒', container: 'backpack', x: 50, y: 74 },
-      { id: 'vault', label: 'Xeno Vault', icon: '🔐', container: 'vault', x: 82, y: 50 },
-      { id: 'secret', label: 'Roswell Vault', icon: '🔐', container: 'vault', x: 58, y: 24, secret: true },
-    ],
-  },
-  {
-    id: 'fortress', name: "World Dictator's Secret Fortress", icon: '🏯', level: 7, highRisk: true, boss: true,
-    backdrop: 'from-red-950 via-black to-rose-950', scene: 'Museum_entrance', decor: '🏯 🚩 🔥 👁️', blurb: 'The final stronghold.',
-    enemies: ['guard'], guardian: 'dictator',
-    objects: [],
-  },
+const STD_POOL = [
+  { kind: 'clothes' as const, label: 'Pile of Clothes', icon: '👕' },
+  { kind: 'bag' as const, label: 'Fabric Bag', icon: '🎒' },
+  { kind: 'drawer' as const, label: 'Drawer', icon: '🗄️' },
+  { kind: 'drawer' as const, label: 'Desk', icon: '🗄️' },
+  { kind: 'rareSafe' as const, label: 'Rare Safe', icon: '🧰' },
 ]
+const HR_POOL = [
+  { kind: 'rareSafe' as const, label: 'Weapon Crate', icon: '📦' },
+  { kind: 'uniqueCabinet' as const, label: 'Unique Cabinet', icon: '🗃️' },
+  { kind: 'legendaryCabinet' as const, label: 'Legendary Cabinet', icon: '🗄️' },
+  { kind: 'rareSafe' as const, label: 'Ammo Safe', icon: '🧰' },
+  { kind: 'bag' as const, label: 'Field Pack', icon: '🎒' },
+]
+
+type D = Omit<DungeonDef, 'era' | 'objectPool'> & { objectPool?: DungeonDef['objectPool'] }
+const DUNGEON_LIST: D[] = [
+  { id: 'bedroom', name: "Protagonist's Bedroom", icon: '🛏️', level: 0, highRisk: false, tutorial: true, backdrop: 'from-indigo-950 via-slate-900 to-amber-950', scene: 'Generic_Home_1', decor: '🪟 🖥️ 🛏️ 📚', blurb: 'Where it all begins. Again.', enemies: [], guardian: 'zombie' },
+  { id: 'hospital', name: 'General Hospital', icon: '🏥', level: 1, highRisk: false, backdrop: 'from-teal-950 via-slate-900 to-emerald-950', scene: 'Museum_room_4', decor: '🚑 💉 🛏️ 🩺', blurb: 'Patients who never left.', enemies: ['zombie', 'orderly'], guardian: 'orderly' },
+  { id: 'police', name: 'Police Precinct', icon: '🚓', level: 2, highRisk: false, backdrop: 'from-blue-950 via-slate-900 to-slate-950', scene: 'Shooting_Range_Design', decor: '🚨 📁 🔦 🚔', blurb: 'Who polices the police?', enemies: ['cop', 'riotdrone'], guardian: 'cop' },
+  { id: 'subway', name: 'Underground Subway', icon: '🚇', level: 2, highRisk: false, backdrop: 'from-stone-950 via-zinc-900 to-amber-950', scene: 'Condominium_Design_2', decor: '🚇 🚧 🐀 🕯️', blurb: 'The last train never left.', enemies: ['thug', 'rat'], guardian: 'rat' },
+  { id: 'lab', name: 'Underground Lab', icon: '🧪', level: 3, highRisk: false, backdrop: 'from-violet-950 via-slate-950 to-fuchsia-950', scene: 'Tv_Studio_Design', decor: '🧫 🧬 ⚗️ 🔬', blurb: 'Experiments gone loose.', enemies: ['mutant', 'labdrone'], guardian: 'mutant' },
+  { id: 'ruins', name: 'Financial Ruins', icon: '🏦', level: 3, highRisk: false, backdrop: 'from-amber-950 via-stone-900 to-slate-950', scene: 'Condominium_Design', decor: '📉 💸 🏚️ 💼', blurb: 'The market crashed. Literally.', enemies: ['shark', 'wraith'], guardian: 'shark' },
+  { id: 'military', name: 'Military Base', icon: '🪖', level: 6, highRisk: true, backdrop: 'from-lime-950 via-stone-900 to-zinc-950', scene: 'Gym', decor: '🚁 💣 📡 🛡️', blurb: 'HIGH RISK — weapon crates & vaults.', enemies: ['soldier', 'mech'], guardian: 'mech' },
+  { id: 'biolab', name: 'Bio Lab', icon: '☣️', level: 6, highRisk: true, backdrop: 'from-green-950 via-zinc-950 to-lime-950', scene: 'Ice_Cream_Shop_Design', decor: '☣️ 🧪 🦠 🧯', blurb: 'HIGH RISK — weapon crates & vaults.', enemies: ['biomutant', 'hazmat'], guardian: 'biomutant' },
+  { id: 'area51', name: 'Area 51', icon: '👽', level: 7, highRisk: true, backdrop: 'from-slate-950 via-emerald-950 to-black', scene: 'Museum_room_1', decor: '🛸 👽 📡 🌵', blurb: 'HIGH RISK — weapon crates & vaults.', enemies: ['grey', 'saucer'], guardian: 'saucer' },
+  { id: 'fortress', name: "World Dictator's Secret Fortress", icon: '🏯', level: 9, highRisk: true, boss: true, backdrop: 'from-red-950 via-black to-rose-950', scene: 'Museum_entrance', decor: '🏯 🚩 🔥 👁️', blurb: 'The final stronghold.', enemies: ['guard'], guardian: 'dictator' },
+]
+export const DUNGEONS: DungeonDef[] = DUNGEON_LIST.map((d) => ({ ...d, era: 'modern', objectPool: d.objectPool ?? (d.highRisk ? HR_POOL : STD_POOL) }))
 export const DUNGEON_MAP: Record<string, DungeonDef> = Object.fromEntries(DUNGEONS.map((d) => [d.id, d]))
 
-// ─── 3-choice encounter cards (25) ─────────────────────────────────────────────
-
-export const CARDS: EncounterCard[] = [
-  // Scout / Search
-  { id: 'sweep', symbol: 'scout', title: 'Room Sweep', icon: '🔦', text: 'Methodically search every corner.', stat: 'INT', dc: 12,
-    effects: { critSuccess: [{ t: 'reveal' }, { t: 'shards', v: 3 }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }, { t: 'hp', v: -4 }], fail: [{ t: 'hp', v: -6 }], critFail: [{ t: 'combat' }] } },
-  { id: 'vents', symbol: 'scout', title: 'Crawl the Vents', icon: '🕳️', text: 'Squeeze through the ductwork for a better view.', stat: 'AGI', dc: 13,
-    effects: { critSuccess: [{ t: 'reveal' }, { t: 'loot', container: 'pouch' }], success: [{ t: 'reveal' }], normal: [{ t: 'loot', container: 'pouch' }], fail: [{ t: 'hp', v: -8 }], critFail: [{ t: 'hp', v: -12 }, { t: 'petHurt', v: 4 }] } },
-  { id: 'corpse', symbol: 'scout', title: 'Search the Fallen', icon: '💀', text: 'Someone got here before you. Their gear stayed.', stat: 'LUK', dc: 12,
-    effects: { critSuccess: [{ t: 'loot', container: 'firstaid' }], success: [{ t: 'loot', container: 'backpack' }], normal: [{ t: 'loot', container: 'clothes' }], fail: [{ t: 'curse', stat: 'LUK' }], critFail: [{ t: 'combat' }] } },
-  { id: 'cctv', symbol: 'scout', title: 'Hack the CCTV', icon: '📹', text: 'Tap the security feed.', stat: 'INT', dc: 14,
-    effects: { critSuccess: [{ t: 'reveal' }, { t: 'advance' }], success: [{ t: 'reveal' }], normal: [{ t: 'xp', stat: 'INT', v: 20 }], fail: [{ t: 'combat' }], critFail: [{ t: 'combat', elite: true }] } },
-  { id: 'chart', symbol: 'scout', title: 'Patient Records', icon: '📋', text: 'Old records mention an experimental purge.', stat: 'INT', dc: 11, dungeons: ['hospital'],
-    effects: { critSuccess: [{ t: 'cleanse' }, { t: 'reveal' }], success: [{ t: 'reveal' }, { t: 'loot', container: 'firstaid' }], normal: [{ t: 'reveal' }], fail: [{ t: 'hp', v: -5 }], critFail: [{ t: 'combat' }] } },
-  // Move
-  { id: 'sprint', symbol: 'move', title: 'Sprint Ahead', icon: '🏃', text: 'Cover ground fast and hope nothing notices.', stat: 'AGI', dc: 12,
-    effects: { critSuccess: [{ t: 'advance' }, { t: 'xp', stat: 'AGI', v: 25 }], success: [{ t: 'advance' }], normal: [{ t: 'xp', stat: 'AGI', v: 10 }], fail: [{ t: 'hp', v: -8 }], critFail: [{ t: 'combat' }] } },
-  { id: 'stranger', symbol: 'move', title: 'Stranger in Need', icon: '🙋', text: 'A cornered survivor waves at you.', stat: 'LUK', dc: 11,
-    effects: { critSuccess: [{ t: 'recruit' }, { t: 'shards', v: 4 }], success: [{ t: 'recruit' }], normal: [{ t: 'shards', v: 2 }], fail: [{ t: 'hp', v: -6 }], critFail: [{ t: 'combat' }] } },
-  { id: 'stairs', symbol: 'move', title: 'Collapsed Stairwell', icon: '🪜', text: 'Climb the rubble to the next floor.', stat: 'STR', dc: 13,
-    effects: { critSuccess: [{ t: 'advance' }, { t: 'loot', container: 'drawer' }], success: [{ t: 'advance' }], normal: [{ t: 'hp', v: -3 }], fail: [{ t: 'hp', v: -10 }], critFail: [{ t: 'hp', v: -14 }, { t: 'petHurt', v: 6 }] } },
-  { id: 'detour', symbol: 'move', title: 'Side Corridor', icon: '🚪', text: 'An unmarked door. Probably fine.', stat: 'LUK', dc: 12,
-    effects: { critSuccess: [{ t: 'loot', container: 'cabinet' }], success: [{ t: 'loot', container: 'drawer' }], normal: [{ t: 'loot', container: 'clothes' }], fail: [{ t: 'combat' }], critFail: [{ t: 'combat', elite: true }] } },
-  { id: 'parkour', symbol: 'move', title: 'Rooftop Parkour', icon: '🧗', text: 'Leap between buildings.', stat: 'AGI', dc: 14,
-    effects: { critSuccess: [{ t: 'advance' }, { t: 'xp', stat: 'AGI', v: 40 }], success: [{ t: 'xp', stat: 'AGI', v: 30 }], normal: [{ t: 'xp', stat: 'AGI', v: 10 }], fail: [{ t: 'hp', v: -12 }], critFail: [{ t: 'hp', v: -20 }] } },
-  // Rest
-  { id: 'nap', symbol: 'rest', title: 'Barricaded Nap', icon: '🛌', text: 'Shove a cabinet against the door and sleep.', stat: 'VIT', dc: 10,
-    effects: { critSuccess: [{ t: 'hp', v: 40 }, { t: 'mp', v: 20 }], success: [{ t: 'hp', v: 25 }, { t: 'mp', v: 10 }], normal: [{ t: 'hp', v: 12 }], fail: [{ t: 'hp', v: 4 }], critFail: [{ t: 'combat' }] } },
-  { id: 'meal', symbol: 'rest', title: 'Convenience Store Meal', icon: '🍜', text: 'Instant ramen never tasted so good.', stat: 'LUK', dc: 10,
-    effects: { critSuccess: [{ t: 'hp', v: 35 }, { t: 'xp', stat: 'VIT', v: 25 }], success: [{ t: 'hp', v: 22 }], normal: [{ t: 'hp', v: 10 }], fail: [{ t: 'hp', v: -4 }], critFail: [{ t: 'curse', stat: 'VIT' }] } },
-  { id: 'meditate', symbol: 'rest', title: 'Meditate', icon: '🧘', text: 'Center yourself among the chaos.', stat: 'INT', dc: 12,
-    effects: { critSuccess: [{ t: 'cleanse' }, { t: 'mp', v: 30 }], success: [{ t: 'mp', v: 20 }, { t: 'hp', v: 10 }], normal: [{ t: 'mp', v: 10 }], fail: [], critFail: [{ t: 'hp', v: -6 }] } },
-  { id: 'purify', symbol: 'rest', title: 'Experimental Purification', icon: '🏥', text: 'A dusty machine promises to purge "anomalies".', stat: 'VIT', dc: 11, dungeons: ['hospital'],
-    effects: { critSuccess: [{ t: 'cleanse' }, { t: 'hp', v: 40 }], success: [{ t: 'cleanse' }], normal: [{ t: 'hp', v: 15 }], fail: [{ t: 'hp', v: -10 }], critFail: [{ t: 'curse', stat: 'VIT' }] } },
-  { id: 'petplay', symbol: 'rest', title: 'Play with the Pet', icon: '🐕', text: 'A moment of peace with your loyal companion.', stat: 'LUK', dc: 9,
-    effects: { critSuccess: [{ t: 'hp', v: 30 }, { t: 'shards', v: 3 }], success: [{ t: 'hp', v: 18 }], normal: [{ t: 'hp', v: 8 }], fail: [], critFail: [{ t: 'petHurt', v: 3 }] } },
-  // Train
-  { id: 'pushups', symbol: 'train', title: 'Push-up Marathon', icon: '💪', text: 'One more. And one more.', stat: 'STR', dc: 11,
-    effects: { critSuccess: [{ t: 'xp', stat: 'STR', v: 60 }], success: [{ t: 'xp', stat: 'STR', v: 40 }], normal: [{ t: 'xp', stat: 'STR', v: 20 }], fail: [{ t: 'xp', stat: 'STR', v: 5 }], critFail: [{ t: 'hp', v: -8 }] } },
-  { id: 'cardio', symbol: 'train', title: 'Stairwell Cardio', icon: '🫀', text: 'Run the stairs until your lungs burn.', stat: 'VIT', dc: 11,
-    effects: { critSuccess: [{ t: 'xp', stat: 'VIT', v: 60 }], success: [{ t: 'xp', stat: 'VIT', v: 40 }], normal: [{ t: 'xp', stat: 'VIT', v: 20 }], fail: [{ t: 'xp', stat: 'VIT', v: 5 }], critFail: [{ t: 'hp', v: -10 }] } },
-  { id: 'study', symbol: 'train', title: 'Study Abandoned Notes', icon: '📚', text: 'Someone left research notes behind.', stat: 'INT', dc: 12,
-    effects: { critSuccess: [{ t: 'xp', stat: 'INT', v: 60 }], success: [{ t: 'xp', stat: 'INT', v: 40 }], normal: [{ t: 'xp', stat: 'INT', v: 20 }], fail: [{ t: 'xp', stat: 'INT', v: 5 }], critFail: [{ t: 'curse', stat: 'INT' }] } },
-  { id: 'reflex', symbol: 'train', title: 'Dodge Practice', icon: '🤸', text: 'Practice against falling debris.', stat: 'AGI', dc: 12,
-    effects: { critSuccess: [{ t: 'xp', stat: 'AGI', v: 60 }], success: [{ t: 'xp', stat: 'AGI', v: 40 }], normal: [{ t: 'xp', stat: 'AGI', v: 20 }], fail: [{ t: 'hp', v: -5 }], critFail: [{ t: 'hp', v: -12 }] } },
-  { id: 'gamble', symbol: 'train', title: 'Back-Alley Dice', icon: '🎲', text: 'Fortune favours the bold.', stat: 'LUK', dc: 13,
-    effects: { critSuccess: [{ t: 'xp', stat: 'LUK', v: 60 }, { t: 'shards', v: 5 }], success: [{ t: 'xp', stat: 'LUK', v: 40 }], normal: [{ t: 'xp', stat: 'LUK', v: 15 }], fail: [{ t: 'shards', v: -2 }], critFail: [{ t: 'curse', stat: 'LUK' }] } },
-  // Combat
-  { id: 'ambush', symbol: 'combat', title: 'Set an Ambush', icon: '🗡️', text: 'Strike first from the shadows.', stat: 'AGI', dc: 12,
-    effects: { critSuccess: [{ t: 'combat' }, { t: 'xp', stat: 'AGI', v: 20 }], success: [{ t: 'combat' }], normal: [{ t: 'combat' }], fail: [{ t: 'hp', v: -6 }, { t: 'combat' }], critFail: [{ t: 'hp', v: -12 }, { t: 'combat' }] } },
-  { id: 'patrol', symbol: 'combat', title: 'Hunt a Patrol', icon: '👊', text: 'Take the fight to them.', stat: 'STR', dc: 12,
-    effects: { critSuccess: [{ t: 'combat' }, { t: 'shards', v: 4 }], success: [{ t: 'combat' }], normal: [{ t: 'combat' }], fail: [{ t: 'combat', elite: true }], critFail: [{ t: 'hp', v: -10 }, { t: 'combat', elite: true }] } },
-  { id: 'elite', symbol: 'combat', title: 'Elite Bounty', icon: '💰', text: 'A dangerous foe with a fat reward.', stat: 'STR', dc: 14,
-    effects: { critSuccess: [{ t: 'combat', elite: true }, { t: 'loot', container: 'firstaid' }], success: [{ t: 'combat', elite: true }, { t: 'shards', v: 6 }], normal: [{ t: 'combat', elite: true }], fail: [{ t: 'combat', elite: true }], critFail: [{ t: 'hp', v: -15 }, { t: 'combat', elite: true }] } },
-  { id: 'spar', symbol: 'combat', title: 'Spar with Allies', icon: '🥊', text: 'Practice combos with your party.', stat: 'VIT', dc: 11,
-    effects: { critSuccess: [{ t: 'xp', stat: 'STR', v: 30 }, { t: 'xp', stat: 'VIT', v: 30 }], success: [{ t: 'xp', stat: 'STR', v: 20 }], normal: [{ t: 'xp', stat: 'VIT', v: 10 }], fail: [{ t: 'hp', v: -6 }], critFail: [{ t: 'hp', v: -12 }] } },
-  { id: 'sabotage', symbol: 'combat', title: 'Sabotage Defenses', icon: '💥', text: 'Rig the turrets to fire on their owners.', stat: 'INT', dc: 13,
-    effects: { critSuccess: [{ t: 'shards', v: 6 }, { t: 'reveal' }], success: [{ t: 'combat' }, { t: 'shards', v: 3 }], normal: [{ t: 'combat' }], fail: [{ t: 'hp', v: -10 }], critFail: [{ t: 'combat', elite: true }] } },
+/** Bedroom tutorial: desk, closet and bed are always highlighted. */
+export const TUTORIAL_ROOM = [
+  { id: 'desk', label: 'Desk', icon: '🗄️', kind: 'drawer' as const, x: 22, y: 55, fixed: ['bat', 'energy'] },
+  { id: 'closet', label: 'Closet', icon: '🚪', kind: 'bag' as const, x: 78, y: 48, fixed: ['backpack', 'hoodie'] },
+  { id: 'bed', label: 'Bed', icon: '🛏️', kind: 'clothes' as const, x: 52, y: 70, fixed: ['cap'] },
 ]
 
-// ─── Compendium eras ───────────────────────────────────────────────────────────
+/** Entry-dice modifiers (by 3D6 sum); 666 additionally opens the Secret Room. */
+export const MODIFIERS: { min: number; max: number; mod: DungeonModifier }[] = [
+  { min: 3, max: 5, mod: { id: 'blackout', name: 'Blackout', icon: '🌑', desc: 'Scout checks DC +2.' } },
+  { min: 6, max: 8, mod: { id: 'patrols', name: 'Heavy Patrols', icon: '🚨', desc: 'More combat encounters.' } },
+  { min: 9, max: 12, mod: { id: 'quiet', name: 'Quiet Night', icon: '🌙', desc: 'No modifier.' } },
+  { min: 13, max: 15, mod: { id: 'supply', name: 'Supply Drop', icon: '📦', desc: 'Rooms hold 1 extra container.' } },
+  { min: 16, max: 18, mod: { id: 'bloodmoon', name: 'Blood Moon', icon: '🩸', desc: 'Enemies +25% stronger, loot luck ×1.5.' } },
+]
 
-export const ERAS = [
-  { id: 'modern', name: 'Modern World', unlocked: true },
-  { id: 'medieval', name: '???', unlocked: false },
-  { id: 'martial', name: '???', unlocked: false },
-  { id: 'scifi', name: '???', unlocked: false },
+export const ROUTES: Route[] = [
+  { id: 'lit', name: 'Lit Corridor', icon: '💡', desc: 'Safer. Fewer fights, fewer containers.', danger: -1 },
+  { id: 'dark', name: 'Dark Passage', icon: '🕳️', desc: 'Riskier. More fights, richer containers.', danger: 1 },
+  { id: 'vents', name: 'Maintenance Vents', icon: '🧱', desc: 'Sneaky. More scouting, more traps.', danger: 0 },
+]
+
+// ─── Perks (offered every 5 turns) ─────────────────────────────────────────────
+
+export const PERKS: Perk[] = [
+  { id: 'ironSkin', name: 'Iron Skin', icon: '🪨', desc: 'DEF +25%.' },
+  { id: 'berserker', name: 'Berserker', icon: '😤', desc: 'Damage ×1.5 below 50% HP.' },
+  { id: 'comboArtist', name: 'Combo Artist', icon: '🎰', desc: 'Pair ×3, triple ×6.' },
+  { id: 'treasureHunter', name: 'Treasure Hunter', icon: '🗺️', desc: 'Scout reveals +1 container.' },
+  { id: 'fortune', name: "Fortune's Favour", icon: '🍀', desc: 'LUK +2 tiers.' },
+  { id: 'leadership', name: 'Leadership', icon: '🎖️', desc: 'Party cap +1 (max 5).' },
+  { id: 'secondWind', name: 'Second Wind', icon: '🌬️', desc: 'Heal 8% HP every turn.' },
+  { id: 'elementalist', name: 'Elementalist', icon: '🌈', desc: 'Elemental reactions ×3 (not ×2).' },
+  { id: 'sharpEyes', name: 'Sharp Eyes', icon: '🎯', desc: 'Combat [Miss] faces become [Attack].' },
+  { id: 'gambler', name: 'Gambler', icon: '🎲', desc: '+1 combat reroll per turn.' },
+  { id: 'haggler', name: 'Haggler', icon: '💬', desc: 'Merchant prices −30%.' },
+  { id: 'vampire', name: 'Vampire', icon: '🧛', desc: 'Heal 10% of damage dealt.' },
+]
+
+// ─── 6-symbol encounter cards (with card rarity) ───────────────────────────────
+
+export const CARDS: EncounterCard[] = [
+  // ⚔️ Combat
+  { id: 'patrol', symbol: 'combat', rarity: 'common', title: 'Hunt a Patrol', icon: '👊', text: 'Take the fight to them.', stat: 'STR', dc: 12, effects: { critSuccess: [{ t: 'combat' }, { t: 'statUp', stat: 'STR' }], success: [{ t: 'combat' }, { t: 'coins', v: 8 }], normal: [{ t: 'combat' }], fail: [{ t: 'combat', elite: true }] } },
+  { id: 'pedestrian', symbol: 'combat', rarity: 'common', title: 'Rescue a Pedestrian', icon: '🙋', text: 'Someone is getting beaten up in an alley.', stat: 'STR', dc: 11, effects: { critSuccess: [{ t: 'combat' }, { t: 'recruit' }], success: [{ t: 'combat' }, { t: 'coins', v: 10 }], normal: [{ t: 'combat' }], fail: [{ t: 'hp', v: -10 }, { t: 'combat' }] } },
+  { id: 'ambush', symbol: 'combat', rarity: 'common', title: 'Set an Ambush', icon: '🗡️', text: 'Strike first from the shadows.', stat: 'AGI', dc: 12, effects: { critSuccess: [{ t: 'combat' }, { t: 'xp', stat: 'AGI', v: 40 }], success: [{ t: 'combat' }], normal: [{ t: 'combat' }], fail: [{ t: 'injury' }, { t: 'combat' }] } },
+  { id: 'elite', symbol: 'combat', rarity: 'rare', title: 'Elite Bounty', icon: '💰', text: 'A dangerous foe with a fat reward.', stat: 'STR', dc: 14, effects: { critSuccess: [{ t: 'combat', elite: true }, { t: 'item', rarity: 'unique' }], success: [{ t: 'combat', elite: true }, { t: 'coins', v: 30 }], normal: [{ t: 'combat', elite: true }], fail: [{ t: 'hp', v: -15 }, { t: 'combat', elite: true }] } },
+  { id: 'arena', symbol: 'combat', rarity: 'epic', title: 'Underground Psychic Arena', icon: '🏟️', text: 'Win and your power awakens.', stat: 'INT', dc: 15, effects: { critSuccess: [{ t: 'combat', elite: true }, { t: 'statUp', stat: 'random' }, { t: 'statUp', stat: 'random' }], success: [{ t: 'combat', elite: true }, { t: 'statUp', stat: 'random' }], normal: [{ t: 'combat', elite: true }], fail: [{ t: 'injury' }, { t: 'combat', elite: true }] } },
+  // 🔍 Scout / Loot
+  { id: 'sweep', symbol: 'scout', rarity: 'common', title: 'Room Sweep', icon: '🔦', text: 'Methodically search every corner.', stat: 'INT', dc: 12, effects: { critSuccess: [{ t: 'reveal' }, { t: 'shards', v: 4 }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }], fail: [{ t: 'hp', v: -6 }] } },
+  { id: 'vents', symbol: 'scout', rarity: 'common', title: 'Crawl the Vents', icon: '🕳️', text: 'Better view from above.', stat: 'AGI', dc: 13, effects: { critSuccess: [{ t: 'reveal' }, { t: 'spawn', container: 'rareSafe' }], success: [{ t: 'reveal' }], normal: [{ t: 'reveal' }, { t: 'hp', v: -5 }], fail: [{ t: 'hp', v: -10 }] } },
+  { id: 'corpse', symbol: 'scout', rarity: 'common', title: 'Search the Fallen', icon: '💀', text: 'Someone got here first. Their gear stayed.', stat: 'LUK', dc: 12, effects: { critSuccess: [{ t: 'spawn', container: 'uniqueCabinet' }], success: [{ t: 'spawn', container: 'bag' }, { t: 'reveal' }], normal: [{ t: 'spawn', container: 'clothes' }], fail: [{ t: 'curse', stat: 'LUK' }] } },
+  { id: 'glowstone', symbol: 'scout', rarity: 'rare', title: 'Glowing Stone on the Roadside', icon: '💠', text: 'It pulses with psychic light.', stat: 'LUK', dc: 13, effects: { critSuccess: [{ t: 'item', rarity: 'legendary', category: 'relic' }], success: [{ t: 'item', rarity: 'epic', category: 'relic' }], normal: [{ t: 'xp', stat: 'INT', v: 40 }], fail: [{ t: 'curse', stat: 'random' }] } },
+  { id: 'cctv', symbol: 'scout', rarity: 'rare', title: 'Hack the CCTV', icon: '📹', text: 'Tap the security feed.', stat: 'INT', dc: 14, effects: { critSuccess: [{ t: 'reveal' }, { t: 'reveal' }, { t: 'advance' }], success: [{ t: 'reveal' }, { t: 'reveal' }], normal: [{ t: 'reveal' }], fail: [{ t: 'combat' }] } },
+  { id: 'records', symbol: 'scout', rarity: 'common', title: 'Patient Records', icon: '📋', text: 'Notes mention an experimental purge.', stat: 'INT', dc: 11, dungeons: ['hospital'], effects: { critSuccess: [{ t: 'blessing' }, { t: 'reveal' }], success: [{ t: 'reveal' }, { t: 'spawn', container: 'rareSafe' }], normal: [{ t: 'reveal' }], fail: [{ t: 'hp', v: -6 }] } },
+  // 🏋️ Train / Growth
+  { id: 'workout', symbol: 'train', rarity: 'common', title: 'Go Work Out', icon: '💪', text: 'One more rep. And one more.', stat: 'STR', dc: 11, effects: { critSuccess: [{ t: 'xp', stat: 'STR', v: 90 }], success: [{ t: 'xp', stat: 'STR', v: 60 }], normal: [{ t: 'xp', stat: 'STR', v: 30 }], fail: [{ t: 'xp', stat: 'STR', v: 10 }] } },
+  { id: 'cardio', symbol: 'train', rarity: 'common', title: 'Stairwell Cardio', icon: '🫀', text: 'Run the stairs until your lungs burn.', stat: 'VIT', dc: 11, effects: { critSuccess: [{ t: 'xp', stat: 'VIT', v: 90 }], success: [{ t: 'xp', stat: 'VIT', v: 60 }], normal: [{ t: 'xp', stat: 'VIT', v: 30 }], fail: [{ t: 'hp', v: -8 }] } },
+  { id: 'study', symbol: 'train', rarity: 'common', title: 'Psychic Meditation', icon: '🧠', text: 'Push your mind past its limits.', stat: 'INT', dc: 12, effects: { critSuccess: [{ t: 'xp', stat: 'INT', v: 90 }], success: [{ t: 'xp', stat: 'INT', v: 60 }], normal: [{ t: 'xp', stat: 'INT', v: 30 }], fail: [{ t: 'mp', v: -10 }] } },
+  { id: 'parkour', symbol: 'train', rarity: 'common', title: 'Rooftop Parkour', icon: '🧗', text: 'Leap between buildings.', stat: 'AGI', dc: 12, effects: { critSuccess: [{ t: 'xp', stat: 'AGI', v: 90 }, { t: 'advance' }], success: [{ t: 'xp', stat: 'AGI', v: 60 }], normal: [{ t: 'xp', stat: 'AGI', v: 30 }], fail: [{ t: 'injury' }] } },
+  { id: 'sensei', symbol: 'train', rarity: 'rare', title: 'Retired Esper Sensei', icon: '🧓', text: 'An old psychic offers a lesson.', stat: 'INT', dc: 13, effects: { critSuccess: [{ t: 'statUp', stat: 'random' }, { t: 'statUp', stat: 'random' }], success: [{ t: 'statUp', stat: 'random' }], normal: [{ t: 'xp', stat: 'INT', v: 50 }], fail: [{ t: 'hp', v: -10 }] } },
+  { id: 'awakening', symbol: 'train', rarity: 'epic', title: 'Esper Awakening Chamber', icon: '⚗️', text: 'Dangerous. Transformative.', stat: 'VIT', dc: 15, effects: { critSuccess: [{ t: 'statUp', stat: 'random' }, { t: 'statUp', stat: 'random' }, { t: 'statUp', stat: 'random' }], success: [{ t: 'statUp', stat: 'random' }, { t: 'statUp', stat: 'random' }], normal: [{ t: 'statUp', stat: 'random' }, { t: 'injury' }], fail: [{ t: 'curse', stat: 'random' }, { t: 'injury' }] } },
+  // 🍀 Fortune / Event
+  { id: 'merchant', symbol: 'fortune', rarity: 'common', title: 'Dungeon Merchant', icon: '🧑‍💼', text: 'A wandering trader sets up shop.', stat: 'LUK', dc: 8, effects: { critSuccess: [{ t: 'merchant' }, { t: 'coins', v: 20 }], success: [{ t: 'merchant' }], normal: [{ t: 'merchant' }], fail: [{ t: 'merchant' }] } },
+  { id: 'fishing', symbol: 'fortune', rarity: 'common', title: 'Fishing Spot', icon: '🎣', text: 'Murky water, but something moves.', stat: 'LUK', dc: 11, effects: { critSuccess: [{ t: 'fish' }, { t: 'fish' }, { t: 'fish' }], success: [{ t: 'fish' }, { t: 'fish' }], normal: [{ t: 'fish' }], fail: [{ t: 'hp', v: -5 }] } },
+  { id: 'wallet', symbol: 'fortune', rarity: 'common', title: 'Dropped Wallet', icon: '👛', text: 'Finders keepers?', stat: 'LUK', dc: 10, effects: { critSuccess: [{ t: 'coins', v: 60 }], success: [{ t: 'coins', v: 30 }], normal: [{ t: 'coins', v: 12 }], fail: [{ t: 'combat' }] } },
+  { id: 'stranger', symbol: 'fortune', rarity: 'common', title: 'Stranger in Need', icon: '🤝', text: 'A cornered survivor waves at you.', stat: 'LUK', dc: 11, effects: { critSuccess: [{ t: 'recruit', homage: true }], success: [{ t: 'recruit' }], normal: [{ t: 'coins', v: 8 }], fail: [{ t: 'hp', v: -8 }] } },
+  { id: 'workshop', symbol: 'fortune', rarity: 'rare', title: 'Abandoned Workshop', icon: '⚒️', text: 'A psychic crafting bench still hums. You learn to SYNTHESIZE.', stat: 'INT', dc: 9, requires: 'synthesisLocked', effects: { critSuccess: [{ t: 'unlockSynthesis' }, { t: 'shards', v: 10 }], success: [{ t: 'unlockSynthesis' }], normal: [{ t: 'unlockSynthesis' }], fail: [{ t: 'unlockSynthesis' }, { t: 'hp', v: -5 }] } },
+  { id: 'stray', symbol: 'fortune', rarity: 'rare', title: 'Stray Shiba', icon: '🐕', text: 'A scruffy dog follows you, tail wagging.', stat: 'LUK', dc: 8, requires: 'noPet', effects: { critSuccess: [{ t: 'pet' }, { t: 'item' }], success: [{ t: 'pet' }], normal: [{ t: 'pet' }], fail: [{ t: 'pet' }] } },
+  { id: 'legend', symbol: 'fortune', rarity: 'rare', title: 'Echoes of a Past Life', icon: '🕯️', text: 'Someone here remembers a hero who looked like you…', stat: 'LUK', dc: 10, requires: 'legacy', effects: { critSuccess: [{ t: 'legacy' }, { t: 'legacy' }], success: [{ t: 'legacy' }], normal: [{ t: 'legacy' }], fail: [{ t: 'xp', stat: 'LUK', v: 20 }] } },
+  { id: 'lottery', symbol: 'fortune', rarity: 'epic', title: 'Psychic Lottery', icon: '🎰', text: 'Bet on your gut.', stat: 'LUK', dc: 15, effects: { critSuccess: [{ t: 'item', rarity: 'mythic' }], success: [{ t: 'item', rarity: 'legendary' }], normal: [{ t: 'coins', v: 20 }], fail: [{ t: 'coins', v: -30 }] } },
+  // 💤 Rest / Maintenance
+  { id: 'nap', symbol: 'rest', rarity: 'common', title: 'Barricaded Nap', icon: '🛌', text: 'Shove a cabinet against the door and sleep.', stat: 'VIT', dc: 10, effects: { critSuccess: [{ t: 'hp', v: 80 }, { t: 'mp', v: 40 }], success: [{ t: 'hp', v: 50 }, { t: 'mp', v: 20 }], normal: [{ t: 'hp', v: 25 }], fail: [{ t: 'combat' }] } },
+  { id: 'cook', symbol: 'rest', rarity: 'common', title: 'Cook a Meal', icon: '🍳', text: 'A gas stove and some ingredients.', stat: 'INT', dc: 10, effects: { critSuccess: [{ t: 'dish' }, { t: 'dish' }], success: [{ t: 'dish' }], normal: [{ t: 'hp', v: 15 }], fail: [{ t: 'hp', v: -5 }] } },
+  { id: 'clinic', symbol: 'rest', rarity: 'common', title: 'Field Clinic', icon: '🩺', text: 'Patch up wounds and gear.', stat: 'VIT', dc: 11, effects: { critSuccess: [{ t: 'hp', v: 100 }, { t: 'blessing' }], success: [{ t: 'hp', v: 60 }], normal: [{ t: 'hp', v: 30 }], fail: [{ t: 'hp', v: 5 }] } },
+  { id: 'shrine', symbol: 'rest', rarity: 'rare', title: 'Hidden Shrine', icon: '⛩️', text: 'A Blessing lifts cursed burdens (×0.5 only).', stat: 'LUK', dc: 12, effects: { critSuccess: [{ t: 'blessing' }, { t: 'hp', v: 60 }], success: [{ t: 'blessing' }], normal: [{ t: 'hp', v: 30 }], fail: [{ t: 'curse', stat: 'random' }] } },
+  { id: 'purify', symbol: 'rest', rarity: 'rare', title: 'Experimental Purification', icon: '🏥', text: 'A dusty machine promises to purge anomalies.', stat: 'VIT', dc: 11, dungeons: ['hospital'], effects: { critSuccess: [{ t: 'blessing' }, { t: 'hp', v: 80 }], success: [{ t: 'blessing' }], normal: [{ t: 'hp', v: 30 }], fail: [{ t: 'injury' }] } },
+  // 💀 Misfortune (traps, ambushes, curses)
+  { id: 'trap', symbol: 'misfortune', rarity: 'common', title: 'Tripwire', icon: '🪤', text: 'Click.', stat: 'AGI', dc: 12, effects: { critSuccess: [{ t: 'xp', stat: 'AGI', v: 40 }], success: [], normal: [{ t: 'hp', v: -10 }], fail: [{ t: 'hp', v: -20 }, { t: 'injury' }] } },
+  { id: 'cursedmirror', symbol: 'misfortune', rarity: 'common', title: 'Cursed Mirror', icon: '🪞', text: 'Your reflection grins without you.', stat: 'INT', dc: 13, effects: { critSuccess: [{ t: 'item', rarity: 'epic' }], success: [], normal: [{ t: 'mp', v: -20 }], fail: [{ t: 'curse', stat: 'random' }] } },
+  { id: 'gas', symbol: 'misfortune', rarity: 'common', title: 'Gas Leak', icon: '☁️', text: 'Hold your breath.', stat: 'VIT', dc: 12, effects: { critSuccess: [{ t: 'xp', stat: 'VIT', v: 40 }], success: [{ t: 'hp', v: -5 }], normal: [{ t: 'hp', v: -15 }], fail: [{ t: 'hp', v: -25 }, { t: 'petHurt', v: 4 }] } },
+  { id: 'ambushed', symbol: 'misfortune', rarity: 'rare', title: 'Ambushed!', icon: '🫣', text: 'They were waiting for you.', stat: 'AGI', dc: 14, effects: { critSuccess: [{ t: 'combat' }], success: [{ t: 'combat' }], normal: [{ t: 'injury' }, { t: 'combat' }], fail: [{ t: 'injury' }, { t: 'combat', elite: true }] } },
 ]
 
 export const ENDING_META = {
   bad: { title: 'Bad Ending', sub: 'Fallen in Battle', color: 'text-red-400' },
   normal: { title: 'Normal Ending', sub: 'The Dictator Falls', color: 'text-amber-300' },
-  corruption: { title: 'Corruption Twist', sub: 'The Next Dictator', color: 'text-fuchsia-400' },
+  villain: { title: "Villain's Side", sub: 'The Truth Behind the Illusion', color: 'text-fuchsia-400' },
+  fallen: { title: 'Fallen Hero', sub: 'The New Dark Ruler', color: 'text-violet-300' },
   meta: { title: 'Hidden Ending', sub: '"Let Me Go"', color: 'text-cyan-300' },
 } as const
+
+/** Compendium sets: completing one grants a permanent title + stat bonus on every future life. */
+export const COMPENDIUM_SETS = [
+  { id: 'hunter', title: 'Monster Hunter', tab: 'Monsters', stat: 'STR' as const, desc: 'Defeat every Modern-era monster type.' },
+  { id: 'curator', title: 'Relic Curator', tab: 'Relics', stat: 'INT' as const, desc: 'Find every Modern-era relic.' },
+  { id: 'gourmet', title: 'Gourmet', tab: 'Dishes', stat: 'VIT' as const, desc: 'Cook every Modern-era dish.' },
+  { id: 'angler', title: 'Master Angler', tab: 'Fish', stat: 'LUK' as const, desc: 'Catch every Modern-era fish.' },
+]

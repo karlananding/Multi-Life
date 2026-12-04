@@ -1,0 +1,1292 @@
+import type {
+  CombatFace, ContainerInstance, ContainerKind, Effect, Element, EncounterCard, EndingId, EquipSlot, GameState, HybridDie, ItemDef,
+  ItemInstance, OutcomeTier, Route, StatKey,
+} from '../types/game'
+import {
+  ELEMENT_META, OUTCOME_COLOR, OUTCOME_LABEL, SYMBOL_META, critMultiplier, effectivePower, elementReaction, evaluateSymbols,
+  groupFaces, groupMultiplier, makeItem, planSynthesis, rarityAt, rarityIndex, rng, rollCardRarity, rollEntry, rollFace, rollHybrid,
+  rollItemOfRarity, rollRarity, rollSynthesis, resolveCheck, sfx, stagePips, synthCompatible,
+} from '../utils/engine'
+import {
+  CARDS, DISHES, DUNGEON_MAP, FISH, HOMAGE_HEROES, ITEM_MAP, MODIFIERS, PERKS, ROUTES, SELL_PRICE,
+} from '../data/modernData'
+import { RARITY_STYLE } from '../utils/ui'
+import {
+  type Fx, CONTAINER_POOL, POCKET, PARTY_MAX, addObject, addToBag, addXp, adoptPet, applyConsumable, bless, buildCombat, companionFalls,
+  curse, defOf, derive, descendantOf, firstFree, genContainer, genRoom, giveItem, hasPerk, holdingContainer, injure, killPet,
+  lightObjects, log, makeRun, pad, recruit, statUp,
+} from './rules'
+import { STAT_KEYS, editLegacy, loadComp, loadLegacy, markSeen, saveComp, saveRerolls } from './persist'
+
+type D = GameState
+const MULT_CLS = (m: number) => (m >= 10 ? 'text-6xl text-fuchsia-300 drop-shadow-[0_0_12px_#e879f9]' : m >= 4 ? 'text-5xl text-orange-400 drop-shadow-[0_0_8px_#fb923c]' : m >= 2 ? 'text-4xl text-yellow-300' : 'text-3xl text-white')
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Hub & dungeon entry
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function startExpeditions(d: D) {
+  leaveRoom(d)
+  d.phase = 'hub'
+  d.dungeon = null
+  log(d, 'The city has fallen to the World Dictator. Five expeditions remain before the final assault.')
+}
+
+function chooseDungeon(d: D, _fx: Fx[], id: string) {
+  const dun = DUNGEON_MAP[id]
+  if (!dun || dun.tutorial) return
+  if (!!dun.boss !== (d.runsLeft <= 0)) return
+  d.dungeon = makeRun(id)
+  if (dun.boss) {
+    d.phase = 'bossIntro'
+    d.hero.hp = derive(d).maxHp
+    d.hero.mp = derive(d).maxMp
+    d.party.forEach((m) => { m.hp = m.maxHp })
+    log(d, 'You storm the Secret Fortress. Your wounds close as adrenaline surges.')
+  } else d.phase = 'entry'
+}
+
+function backToHub(d: D) {
+  if (d.phase !== 'entry') return
+  d.dungeon = null
+  d.phase = 'hub'
+}
+
+function rollEntryDice(d: D, fx: Fx[]) {
+  const run = d.dungeon
+  if (!run || run.entryDice) return
+  const dice = rollEntry(derive(d).crack > 1)
+  const sum = dice[0] + dice[1] + dice[2]
+  run.entryDice = dice
+  run.modifier = MODIFIERS.find((m) => sum >= m.min && sum <= m.max)?.mod ?? null
+  d.lastDice = dice
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+  if (!dice.some((x) => x !== 6)) {
+    run.secretUnlocked = true
+    run.lootBoost = true
+    fx.push({ kind: 'jackpot', text: '🎰 6 6 6 🎰', sub: 'SECRET ROOM UNLOCKED' })
+    window.setTimeout(() => sfx.jackpot(), 300)
+    log(d, '🎰 666! A hidden Secret Room vault waits in the first room (Mythic 10%).')
+  }
+  log(d, `Entry roll ${dice.join('-')} (${sum}) → ${run.modifier ? `${run.modifier.icon} ${run.modifier.name}: ${run.modifier.desc}` : 'no modifier'}`)
+  fx.push({ kind: 'resultDice', pips: dice, triple: dice[0] === dice[1] && dice[1] === dice[2] ? dice[0] : null, label: run.modifier?.name ?? '', cls: 'text-cyan-200' })
+}
+
+function enterDungeon(d: D) {
+  const run = d.dungeon
+  if (!run?.entryDice) return
+  d.phase = 'explore'
+  run.room = genRoom(d)
+  run.stage = 'roll'
+  log(d, `Entered ${DUNGEON_MAP[run.id].name}. ${run.maxSteps} rooms to the exit.`)
+  nodeEvents(d)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Hybrid dice (Stage 1 synergy)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function rollNodeDice(d: D, fx: Fx[]) {
+  const run = d.dungeon
+  if (!run || run.stage !== 'roll' || run.step >= run.maxSteps) return
+  const x = derive(d)
+  const dicer = d.party.some((m) => m.trait === 'dicer' && m.hp > 0)
+  run.dice = Array.from({ length: x.diceCount }, (_, i) => rollHybrid(i < 3 ? 'hero' : dicer ? 'companion' : 'relic'))
+  const ally = d.party.find((m) => m.hp > 0 && m.trait !== 'dicer')
+  run.companionDie = ally ? rollHybrid('companion') : null
+  const jinx = d.party.find((m) => m.trait === 'jinx' && m.hp > 0)
+  if (jinx && rng.chance(0.2)) {
+    const die = rng.pick(run.dice)
+    if (die.pip > 1) { die.pip -= 1; log(d, `🐈‍⬛ ${jinx.name} sneezes on your dice — one pip drops to ${die.pip}.`) }
+  }
+  run.synergy = evaluateSymbols(run.dice)
+  run.stage = 'dice'
+  d.lastDice = stagePips(run.dice)
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+  if (run.synergy.count >= 3) sfx.jackpot()
+  else if (run.synergy.count === 2) sfx.success()
+}
+
+function swapCompanionDie(d: D, _fx: Fx[], idx: number) {
+  const run = d.dungeon
+  if (!run?.dice || !run.companionDie || run.swapUsed || run.stage !== 'dice') return
+  const old = run.dice[idx]
+  run.dice[idx] = { ...run.companionDie }
+  run.companionDie = { ...old, source: 'hero' }
+  run.swapUsed = true
+  run.synergy = evaluateSymbols(run.dice)
+  d.lastDice = stagePips(run.dice)
+  sfx.click()
+  log(d, `🔁 Swapped in your companion's ${SYMBOL_META[run.dice[idx].symbol].icon}${run.dice[idx].pip}.`)
+}
+
+/** Push your luck: reroll every die once per room — two or more 💀 springs a trap. */
+function pushLuck(d: D, fx: Fx[]) {
+  const run = d.dungeon
+  if (!run?.dice || run.pushUsed || run.stage !== 'dice') return
+  run.dice = run.dice.map((x) => rollHybrid(x.source))
+  run.pushUsed = true
+  run.synergy = evaluateSymbols(run.dice)
+  d.lastDice = stagePips(run.dice)
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+  const bad = run.dice.filter((x) => x.symbol === 'misfortune').length
+  if (bad >= 2) {
+    const dmg = Math.round(derive(d).maxHp * 0.08)
+    d.hero.hp = Math.max(1, d.hero.hp - dmg)
+    fx.push({ kind: 'shake' }, { kind: 'float', text: `−${dmg}`, cls: 'text-3xl text-red-500', side: 'hero', idx: 0 })
+    log(d, `🎲 Pushed your luck… and it pushed back: −${dmg} HP.`)
+  } else log(d, '🎲 Pushed your luck — dice rerolled.')
+}
+
+function applySynergy(d: D, fx: Fx[]) {
+  const run = d.dungeon!
+  const syn = run.synergy
+  if (!syn?.symbol) return false
+  const triple = syn.count >= 3
+  const x = derive(d)
+  fx.push({ kind: 'toast', text: `${SYMBOL_META[syn.symbol].icon}×${syn.count} ${syn.label}`, cls: triple ? 'text-amber-300' : 'text-cyan-200' })
+  log(d, `✦ Synergy ${SYMBOL_META[syn.symbol].icon}×${syn.count}: ${syn.label}`)
+  switch (syn.symbol) {
+    case 'combat':
+      run.mults.combat = triple ? 2 : 1.5
+      if (triple) d.pendingCombatBuff = true
+      break
+    case 'scout':
+      if (triple) addObject(d, 'legendaryCabinet', true, 'High-Tier Vault')
+      else addObject(d, 'rareSafe', true)
+      break
+    case 'train':
+      run.mults.xp = triple ? 3 : 1.5
+      if (triple) statUp(d, 'random')
+      break
+    case 'fortune':
+      run.mults.coins = triple ? 2 : 1.5
+      if (triple) giveItem(d, makeItem(rollItemOfRarity(CONTAINER_POOL, 'legendary').id), 'Fortune Smiles')
+      break
+    case 'rest':
+      if (triple) { d.hero.hp = x.maxHp; d.hero.mp = x.maxMp; bless(d) }
+      else d.hero.hp = Math.min(x.maxHp, d.hero.hp + Math.round(x.maxHp * 0.25))
+      break
+    case 'misfortune':
+      if (triple) { curse(d, 'random'); fx.push({ kind: 'shake', big: true }); sfx.cursed(); return true }
+      { const dmg = Math.round(x.maxHp * 0.1); d.hero.hp = Math.max(1, d.hero.hp - dmg); fx.push({ kind: 'shake' }); sfx.hurt(); log(d, `🪤 Trap! −${dmg} HP`) }
+      break
+  }
+  return false
+}
+
+const cardOk = (d: D, c: EncounterCard) => {
+  const run = d.dungeon!
+  if (c.dungeons && !c.dungeons.includes(run.id)) return false
+  if (c.requires === 'noPet' && d.pet) return false
+  if (c.requires === 'synthesisLocked' && d.synthesisUnlocked) return false
+  if (c.requires === 'legacy') {
+    const l = loadLegacy()
+    if (!l.heroes.length && !l.lostCompanionGear.length && !l.lostPetItems.length && !l.pastCompanions.length) return false
+  }
+  return true
+}
+
+/** One card per die symbol, each with a rolled card rarity (LUK raises Rare/Epic odds). */
+function dealCards(d: D) {
+  const run = d.dungeon!
+  const x = derive(d)
+  const dice = run.dice ?? []
+  const symbols = [...new Set(dice.map((z) => z.symbol))]
+  while (symbols.length < 3) symbols.push(dice[symbols.length % Math.max(1, dice.length)]?.symbol ?? 'scout')
+  const runsDone = 5 - d.runsLeft
+  const chosen: EncounterCard[] = []
+  for (const sym of symbols.slice(0, 3)) {
+    const pool = CARDS.filter((c) => c.symbol === sym && cardOk(d, c) && !chosen.includes(c))
+    if (!pool.length) continue
+    // Rare early encounters get a nudge so the pet and synthesis show up mid-run
+    const stray = pool.find((c) => c.id === 'stray')
+    if (stray && runsDone <= 1 && rng.chance(0.35)) { chosen.push(stray); continue }
+    const shop = pool.find((c) => c.id === 'workshop')
+    if (shop && runsDone >= 1 && rng.chance(0.3)) { chosen.push(shop); continue }
+    const want = rollCardRarity(x.luckMult)
+    const order = want === 'epic' ? ['epic', 'rare', 'common'] : want === 'rare' ? ['rare', 'common', 'epic'] : ['common', 'rare', 'epic']
+    let pick: EncounterCard | null = null
+    for (const r of order) { const c = pool.filter((p) => p.rarity === r); if (c.length) { pick = rng.pick(c); break } }
+    if (pick) chosen.push(pick)
+  }
+  if (run.modifier?.id === 'patrols' && !chosen.some((c) => c.symbol === 'combat') && rng.chance(0.35)) {
+    chosen[chosen.length - 1] = rng.pick(CARDS.filter((c) => c.symbol === 'combat' && cardOk(d, c)))
+  }
+  run.cards = chosen
+}
+
+function confirmDice(d: D, fx: Fx[]) {
+  const run = d.dungeon
+  if (!run?.dice || run.stage !== 'dice') return
+  const ambush = applySynergy(d, fx)
+  dealCards(d)
+  run.stage = 'cards'
+  if (ambush) {
+    log(d, '💀 Calamity: an elite ambush!')
+    startCombat(d, fx, 'elite')
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Stage 2: card resolution (number triples override, then 5-tier check)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const JACKPOT: Record<number, string> = {
+  2: '2-2-2 Jackpot: +40 coins',
+  3: '3-3-3 Jackpot: a Rare Safe appears',
+  4: '4-4-4 Jackpot: +1 tier to a stat',
+  5: '5-5-5 Jackpot: a Legendary item',
+}
+
+function chooseCard(d: D, fx: Fx[], idx: number) {
+  const run = d.dungeon
+  if (!run?.cards || !run.dice || run.stage !== 'cards') return
+  const card = run.cards[idx]
+  if (!card) return
+  const x = derive(d)
+  let dc = card.dc
+  if (card.symbol === 'scout' && run.modifier?.id === 'blackout') dc += 2
+  if (card.symbol === 'scout' && run.route?.id === 'vents') dc -= 2
+  const check = resolveCheck(stagePips(run.dice), x.power[card.stat], dc, x.power.LUK)
+  d.lastDice = check.dice
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+  const lines: string[] = []
+  const mult = check.tier === 'critSuccess' ? 2 : 1
+  const res = applyEffects(d, fx, card.effects[check.tier] ?? [], lines, mult, check.tier)
+  let fight = res.fight
+  const t = check.triple
+  if (t === 6) {
+    d.pendingCombatBuff = true
+    run.lootBoost = true
+    if (rng.chance(0.5)) { addObject(d, 'rareSafe', true, 'Jackpot Cache'); lines.push('🎁 Jackpot cache!') }
+    else { const k = statUp(d, 'random'); lines.push(`✦ ${k} +1 tier`) }
+    fx.push({ kind: 'jackpot', text: '✦ 6 6 6 ✦', sub: 'CRITICAL SUCCESS — rewards doubled' })
+    sfx.jackpot()
+  } else if (t === 1) {
+    const dmg = Math.round(x.maxHp * 0.2)
+    d.hero.hp = Math.max(1, d.hero.hp - dmg)
+    lines.push(`☠ Severe injury −${dmg} HP`)
+    const inj = injure(d)
+    if (inj) lines.push(inj)
+    if (rng.chance(0.5)) lines.push(`${curse(d, 'random')} cursed`)
+    else if (!fight) { fight = 'elite'; lines.push('Ambushed by an elite!') }
+    fx.push({ kind: 'shake', big: true })
+    sfx.cursed()
+  } else if (t) {
+    lines.push(JACKPOT[t])
+    if (t === 2) { const v = Math.round(40 * run.mults.coins); d.coins += v; fx.push({ kind: 'vacuum', coins: 8, gems: 0 }) }
+    if (t === 3) addObject(d, 'rareSafe', true)
+    if (t === 4) statUp(d, 'random')
+    if (t === 5) giveItem(d, makeItem(rollItemOfRarity(CONTAINER_POOL, 'legendary').id), 'jackpot')
+    fx.push({ kind: 'jackpot', text: `${t} ${t} ${t}`, sub: JACKPOT[t] })
+    sfx.jackpot()
+  } else if (check.tier === 'success' || check.tier === 'critSuccess') sfx.success()
+  else if (check.tier === 'fail') sfx.fail()
+  fx.push({ kind: 'resultDice', pips: check.dice, triple: t, label: OUTCOME_LABEL[check.tier], cls: OUTCOME_COLOR[check.tier] })
+  run.cards = null
+  run.stage = 'result'
+  run.lastResult = { card, check, lines }
+  log(d, `${card.icon} ${card.title}: ${OUTCOME_LABEL[check.tier]} (${check.dice.join('-')} ${check.mod >= 0 ? '+' : ''}${check.mod} = ${check.total} vs DC ${check.dc}). ${lines.join(', ')}`)
+  if (fight) startCombat(d, fx, fight)
+}
+
+function applyEffects(d: D, fx: Fx[], effects: Effect[], lines: string[], mult: number, tier: OutcomeTier) {
+  const run = d.dungeon!
+  const x = derive(d)
+  let fight: 'normal' | 'elite' | null = null
+  for (const e of effects) {
+    switch (e.t) {
+      case 'hp':
+        if (e.v > 0) { const v = Math.round((x.maxHp * Math.min(100, e.v * mult)) / 100); d.hero.hp = Math.min(x.maxHp, d.hero.hp + v); lines.push(`+${v} HP`) }
+        else { const v = Math.round((x.maxHp * -e.v) / 100); d.hero.hp = Math.max(1, d.hero.hp - v); lines.push(`−${v} HP`); sfx.hurt(); fx.push({ kind: 'float', text: `−${v}`, cls: 'text-3xl text-red-500', side: 'hero', idx: 0 }) }
+        break
+      case 'mp': { const v = Math.round((x.maxMp * e.v * (e.v > 0 ? mult : 1)) / 100); d.hero.mp = Math.max(0, Math.min(x.maxMp, d.hero.mp + v)); lines.push(`${v >= 0 ? '+' : ''}${v} MP`); break }
+      case 'xp': { const v = Math.round(e.v * mult * run.mults.xp); addXp(d, e.stat, v); lines.push(`+${v} ${e.stat} XP`); break }
+      case 'statUp': lines.push(`${statUp(d, e.stat)} +1 tier`); break
+      case 'reveal': {
+        const n = (tier === 'critSuccess' ? 3 : tier === 'success' ? 2 : 1) + (hasPerk(d, 'treasureHunter') ? 1 : 0)
+        const lit = lightObjects(d, n)
+        lines.push(lit ? `🔦 ${lit} hidden container${lit > 1 ? 's' : ''} lit up` : 'Nothing else hides here')
+        break
+      }
+      case 'spawn': addObject(d, e.container, true); lines.push(`Found a ${e.container === 'rareSafe' ? 'Rare Safe' : e.container}!`); break
+      case 'item': {
+        const r = e.rarity ?? rollRarity('standard', x.luckMult)
+        const pool = e.category ? CONTAINER_POOL.filter((i) => i.category === e.category) : CONTAINER_POOL
+        const def = rollItemOfRarity(pool, r, rng, e.category)
+        giveItem(d, makeItem(def.id))
+        lines.push(`${def.icon} ${def.name}`)
+        sfx.chime(rarityIndex(def.rarity))
+        break
+      }
+      case 'combat': fight = e.elite || fight === 'elite' ? 'elite' : 'normal'; lines.push(e.elite ? 'An elite enemy appears!' : 'Enemies engage!'); break
+      case 'recruit': { const m = recruit(d, !!e.homage); lines.push(m ? `${m.name} joins!` : '+15 coins'); break }
+      case 'blessing': bless(d); lines.push('✨ Blessing'); break
+      case 'curse': lines.push(`☠ ${curse(d, e.stat)} cursed`); break
+      case 'injury': { const n = injure(d); lines.push(n ? `🩼 ${n}` : 'Bruised'); break }
+      case 'shards': { const v = Math.round(e.v * mult); d.shards += v; lines.push(`+${v} ◆`); break }
+      case 'coins':
+        if (e.v > 0) { const v = Math.round(e.v * mult * run.mults.coins); d.coins += v; lines.push(`+${v} coins`); fx.push({ kind: 'vacuum', coins: Math.min(10, 2 + Math.round(v / 8)), gems: 0 }); sfx.coin() }
+        else { const v = Math.min(d.coins, -e.v); d.coins -= v; lines.push(`−${v} coins`) }
+        break
+      case 'advance': if (run.step < run.maxSteps - 1) { run.step += 1; lines.push('Shortcut! You skip a room.') } break
+      case 'petHurt':
+        if (d.pet?.alive) { d.pet.hp -= e.v; lines.push(`${d.pet.name} −${e.v} HP`); if (d.pet.hp <= 0) killPet(d, 'did not survive…') }
+        break
+      case 'merchant': openMerchant(d); lines.push('🧑‍💼 The merchant opens shop'); break
+      case 'perk': d.perkChoices = rollPerks(d); break
+      case 'fish': { const f = rollItemOfRarity(FISH, rarityAt(Math.min(3, rarityIndex(rollRarity('standard', x.luckMult))))); giveItem(d, makeItem(f.id)); lines.push(`🎣 ${f.name}`); break }
+      case 'dish': { const f = rollItemOfRarity(DISHES, rarityAt(Math.min(3, rarityIndex(rollRarity('standard', x.luckMult))))); giveItem(d, makeItem(f.id)); lines.push(`🍳 ${f.name}`); break }
+      case 'unlockSynthesis':
+        if (!d.synthesisUnlocked) {
+          d.synthesisUnlocked = true
+          editLegacy((l) => { l.synthesisUnlocked = true })
+          fx.push({ kind: 'toast', text: '⚗️ SYNTHESIS UNLOCKED', cls: 'text-fuchsia-300' })
+          lines.push('⚗️ Synthesis unlocked: merge 2–3 copies of the same item')
+        }
+        break
+      case 'pet': adoptPet(d); lines.push('🐕 A loyal pet joins you'); break
+      case 'legacy': lines.push(legacyEvent(d)); break
+    }
+  }
+  return { fight }
+}
+
+/** Cross-life continuity: legends, descendants, former companions, lost gear, pet keepsakes. */
+function legacyEvent(d: D): string {
+  const l = loadLegacy()
+  const opts: (() => string)[] = []
+  const free = d.party.length < d.partyCap
+  if (l.heroes.length) {
+    opts.push(() => { const h = rng.pick(l.heroes); statUp(d, h.bestStat); return `📜 The legend of ${h.name} inspires you: ${h.bestStat} +1 tier` })
+    if (free) opts.push(() => { const h = rng.pick(l.heroes); recruit(d, false, descendantOf(h.name)); return `👪 ${h.name}'s descendant joins you` })
+  }
+  if (l.pastCompanions.length && free) {
+    opts.push(() => {
+      const p = rng.pick(l.pastCompanions)
+      const homage = HOMAGE_HEROES.find((h) => h.id === p.defId)
+      if (homage) { recruit(d, true); return `🫂 A former companion, ${homage.name}, remembers you` }
+      const m = recruit(d)
+      if (m) { m.name = `${p.name} (Veteran)`; m.maxHp = m.hp = Math.round(m.maxHp * 1.4); m.atk = Math.round(m.atk * 1.4) }
+      return `🫂 ${p.name} — a companion from a past life — returns, stronger`
+    })
+  }
+  if (l.lostCompanionGear.length) {
+    opts.push(() => { const id = l.lostCompanionGear.shift()!; editLegacy((x) => { x.lostCompanionGear = l.lostCompanionGear }); giveItem(d, makeItem(id)); return `⚰️ You find a fallen companion's ${ITEM_MAP[id].name}` })
+  }
+  if (l.lostPetItems.length) {
+    opts.push(() => { const id = l.lostPetItems.shift()!; editLegacy((x) => { x.lostPetItems = l.lostPetItems }); giveItem(d, makeItem(id)); return `🐾 A keepsake your old pet buried: ${ITEM_MAP[id].name}` })
+  }
+  if (!opts.length) { addXp(d, 'LUK', 40); return '+40 LUK XP' }
+  return rng.pick(opts)()
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Room flow, routes, perks, merchant
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** Zero-loss: opened-but-unfinished and lit-but-unopened containers move to Left Behind. */
+function leaveRoom(d: D) {
+  const run = d.dungeon
+  if (!run) return
+  for (const o of run.room) {
+    if (!o.lit) continue
+    const c = o.container ?? genContainer(d, o.kind, { label: o.label, fixed: o.fixed })
+    if (c && c.slots.some(Boolean)) {
+      c.label = `${o.label} · ${DUNGEON_MAP[run.id].name} room ${run.step + 1}`
+      d.leftBehind.push(c)
+    }
+  }
+  run.room = []
+}
+
+function rollPerks(d: D) {
+  return rng.shuffle(PERKS.filter((p) => !d.perks.includes(p.id) && !(p.id === 'leadership' && d.partyCap >= PARTY_MAX))).slice(0, 3)
+}
+
+/** Per-room pet behaviour and companion quirks. */
+function nodeEvents(d: D) {
+  const pet = d.pet
+  if (pet?.alive) {
+    pet.sulking = false
+    const r = rng.next()
+    if (r < 0.15) {
+      const junk = rng.chance(0.8)
+      const it = makeItem(junk ? 'junk' : rollItemOfRarity(CONTAINER_POOL, rng.chance(0.7) ? 'common' : 'rare').id)
+      giveItem(d, it, 'pet fetch')
+      log(d, `🐕 ${pet.name} proudly fetches… ${ITEM_MAP[it.defId].name}.`)
+    } else if (r < 0.25) {
+      pet.sulking = true
+      log(d, `🐕 ${pet.name} ignores you and chases a pigeon. It won't help this room.`)
+    } else if (r < 0.33 && pet.carry) {
+      const id = pet.carry.defId
+      editLegacy((l) => { l.lostPetItems.push(id) })
+      pet.carry = null
+      log(d, `🐕 ${pet.name} buried the ${ITEM_MAP[id].name} somewhere… perhaps a future life will dig it up.`)
+    }
+  }
+  for (const m of d.party) {
+    if (m.hp <= 0) continue
+    if (m.trait === 'lucky' && rng.chance(0.25) && lightObjects(d, 1)) log(d, `🍀 ${m.name} spots a hidden container!`)
+    if (m.trait === 'reckless' && rng.chance(0.1)) { const v = Math.round(derive(d).maxHp * 0.06); d.hero.hp = Math.max(1, d.hero.hp - v); m.hp = Math.max(1, m.hp - v); log(d, `💥 ${m.name} recklessly triggers a trap! −${v} HP`) }
+    if (m.trait === 'jinx' && rng.chance(0.05)) { const v = Math.round(derive(d).maxHp * 0.1); d.hero.hp = Math.max(1, d.hero.hp - v); log(d, `🐈‍⬛ ${m.name}'s bad omen: −${v} HP.`) }
+  }
+}
+
+function nextNode(d: D, fx: Fx[]) {
+  const run = d.dungeon
+  if (!run || run.stage !== 'result' || d.combat) return
+  leaveRoom(d)
+  run.step += 1
+  run.nodesCleared += 1
+  run.dice = null
+  run.companionDie = null
+  run.cards = null
+  run.synergy = null
+  run.lastResult = null
+  run.swapUsed = false
+  run.pushUsed = false
+  run.mults = { xp: 1, coins: 1, combat: 1 }
+  run.stage = 'roll'
+  if (hasPerk(d, 'secondWind')) d.hero.hp = Math.min(derive(d).maxHp, d.hero.hp + Math.round(derive(d).maxHp * 0.05))
+  if (run.nodesCleared % 5 === 0) d.perkChoices = rollPerks(d)
+  if (run.step < run.maxSteps) {
+    run.room = genRoom(d)
+    if ((run.step === 4 || run.step === 8) && run.step < run.maxSteps - 1) run.routes = rng.shuffle(ROUTES)
+    nodeEvents(d)
+    const loud = d.party.find((m) => m.trait === 'loud' && m.hp > 0)
+    if (loud && rng.chance(0.12) && !run.routes) {
+      log(d, `🤧 ${loud.name} coughs loudly — enemies heard that!`)
+      run.stage = 'result'
+      startCombat(d, fx, 'normal')
+    }
+  } else log(d, '🚪 The exit is in sight — but something guards it.')
+  sfx.click()
+}
+
+const routeWish = (t: GameState['party'][number]['trait']): string => (t === 'reckless' || t === 'loud' ? 'dark' : t === 'steady' || t === 'lucky' ? 'lit' : 'vents')
+
+/** Route choice uses the party pool: a disagreeing companion forces a 1v1 roll-off. */
+function chooseRoute(d: D, _fx: Fx[], id: string) {
+  const run = d.dungeon
+  const r = ROUTES.find((x) => x.id === id)
+  if (!run?.routes || !r) return
+  const rival = d.party.find((m) => m.hp > 0 && routeWish(m.trait) !== id && run.routes!.some((x) => x.id === routeWish(m.trait)))
+  if (rival) {
+    const wanted = ROUTES.find((x) => x.id === routeWish(rival.trait))!
+    d.rollOff = { companion: rival.name, wanted, chosen: r, hero: null, ally: null }
+    log(d, `🗣️ ${rival.name} wants the ${wanted.name} instead — settle it with a roll-off!`)
+    return
+  }
+  takeRoute(d, r)
+}
+
+function takeRoute(d: D, r: Route) {
+  const run = d.dungeon!
+  run.route = r
+  run.danger = Math.max(-1, Math.min(3, run.danger + r.danger))
+  run.routes = null
+  d.rollOff = null
+  log(d, `${r.icon} You take the ${r.name}. ${r.desc}`)
+}
+
+function rollRouteOff(d: D, fx: Fx[]) {
+  const ro = d.rollOff
+  if (!ro || ro.hero !== null) return
+  const steady = d.party.filter((m) => m.trait === 'steady' && m.hp > 0 && m.name !== ro.companion).length
+  ro.hero = rng.d6() + steady
+  ro.ally = rng.d6()
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+}
+
+function finishRollOff(d: D) {
+  const ro = d.rollOff
+  if (!ro || ro.hero === null || ro.ally === null) return
+  const heroWins = ro.hero >= ro.ally
+  log(d, `🎲 Roll-off ${ro.hero} vs ${ro.ally}: ${heroWins ? 'you win' : `${ro.companion} wins`}.`)
+  takeRoute(d, heroWins ? ro.chosen : ro.wanted)
+}
+
+function choosePerk(d: D, _fx: Fx[], id: string) {
+  const p = d.perkChoices?.find((x) => x.id === id)
+  if (!p) return
+  d.perks.push(p.id)
+  if (p.id === 'leadership') d.partyCap = Math.min(PARTY_MAX, d.partyCap + 1)
+  d.perkChoices = null
+  log(d, `${p.icon} Perk gained: ${p.name} — ${p.desc}`)
+  sfx.success()
+}
+
+const buyPrice = (d: D, def: ItemDef) => Math.round(SELL_PRICE[def.rarity] * 2.5 * (hasPerk(d, 'haggler') ? 0.7 : 1))
+export const sellPrice = (def: ItemDef) => SELL_PRICE[def.rarity]
+
+function openMerchant(d: D) {
+  const x = derive(d)
+  const n = rng.int(4, 6)
+  const stock = Array.from({ length: n }, () => {
+    const def = rollItemOfRarity(CONTAINER_POOL, rollRarity(rng.chance(0.3) ? 'rareSafe' : 'standard', x.luckMult))
+    return { item: makeItem(def.id), price: buyPrice(d, def) }
+  })
+  stock.push({ item: makeItem(rng.pick(['medkit', 'bandage', 'energy'])), price: 0 })
+  stock[stock.length - 1].price = buyPrice(d, ITEM_MAP[stock[stock.length - 1].item.defId])
+  d.merchant = { stock }
+}
+
+function buyItem(d: D, fx: Fx[], i: number) {
+  const s = d.merchant?.stock[i]
+  if (!s) return
+  if (d.coins < s.price) { log(d, 'Not enough coins.'); sfx.fail(); return }
+  if (firstFree(d.inventory) < 0) { log(d, 'Bag full — sell something first.'); sfx.fail(); return }
+  d.coins -= s.price
+  addToBag(d, s.item)
+  d.merchant!.stock.splice(i, 1)
+  fx.push({ kind: 'toast', text: `Bought ${ITEM_MAP[s.item.defId].icon} ${ITEM_MAP[s.item.defId].name}`, cls: RARITY_STYLE[ITEM_MAP[s.item.defId].rarity].text })
+  sfx.coin()
+}
+
+function sellItem(d: D, _fx: Fx[], idx: number) {
+  const def = defOf(d.inventory[idx])
+  if (!def || !d.merchant) return
+  d.coins += sellPrice(def)
+  d.inventory[idx] = null
+  log(d, `💰 Sold ${def.name} for ${sellPrice(def)} coins.`)
+  sfx.coin()
+}
+
+function closeMerchant(d: D) { d.merchant = null }
+
+function extractEarly(d: D, fx: Fx[]) {
+  const run = d.dungeon
+  if (!run || d.combat || run.nodesCleared < 5 || run.step >= run.maxSteps) return
+  log(d, '🏃 You slip out early. No guardian, no clear bonus.')
+  completeRun(d, fx, false)
+}
+
+function confrontGuardian(d: D, fx: Fx[]) {
+  const run = d.dungeon
+  if (!run || run.step < run.maxSteps || d.combat) return
+  startCombat(d, fx, 'guardian')
+  log(d, `⚠️ ${d.combat!.enemies[0].name} blocks the exit!`)
+}
+
+function completeRun(d: D, fx: Fx[], cleared: boolean) {
+  const run = d.dungeon!
+  const name = DUNGEON_MAP[run.id].name
+  leaveRoom(d)
+  d.runsLeft -= 1
+  d.dungeon = null
+  d.combat = null
+  d.merchant = null
+  const x = derive(d)
+  d.hero.hp = Math.min(x.maxHp, d.hero.hp + Math.round(x.maxHp * (cleared ? 0.5 : 0.3)))
+  d.hero.mp = x.maxMp
+  d.party.forEach((m) => { m.hp = m.maxHp })
+  if (d.pet?.alive) d.pet.hp = d.pet.maxHp
+  if (cleared) {
+    const bonus = 30 + 10 * (5 - d.runsLeft)
+    d.coins += bonus
+    fx.push({ kind: 'toast', text: `🚪 ${name} CLEARED  +${bonus} coins`, cls: 'text-emerald-300' })
+  }
+  log(d, `🚪 Extracted from ${name}. Expeditions left: ${d.runsLeft}/5.`)
+  if (d.runsLeft === 2 && !d.offerSeen) { d.phase = 'offer'; d.offerSeen = true }
+  else d.phase = 'hub'
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Combat dice: Attack / Defend / Skill / Crit / Element / Miss
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function startCombat(d: D, fx: Fx[], kind: 'normal' | 'elite' | 'guardian' | 'boss', mimic = false) {
+  d.combat = buildCombat(d, kind, { mimic })
+  d.phase = 'combat'
+  d.openContainer = null
+  startTurn(d, fx)
+}
+
+function combatDiceCount(d: D) { return 3 + Math.min(1, derive(d).relics.has('extraDie') ? 1 : 0) }
+
+function startTurn(d: D, fx: Fx[]) {
+  const c = d.combat!
+  c.turn += 1
+  c.dice = Array.from({ length: combatDiceCount(d) }, () => ({ face: rollFace(hasPerk(d, 'sharpEyes')), held: false }))
+  c.rerollsLeft = 1 + (hasPerk(d, 'gambler') ? 1 : 0)
+  c.rolled = true
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+  if (hasPerk(d, 'secondWind') && c.turn > 1) { const x = derive(d); d.hero.hp = Math.min(x.maxHp, d.hero.hp + Math.round(x.maxHp * 0.08)) }
+  if (c.enemies.some((e) => e.boss && e.hp > 0) && c.turn % 3 === 0) log(d, '⚠️ The Dictator charges ORBITAL DECREE — roll Defend!')
+}
+
+function toggleHold(d: D, _fx: Fx[], i: number) {
+  const c = d.combat
+  if (!c?.dice[i] || c.rerollsLeft <= 0) return
+  c.dice[i].held = !c.dice[i].held
+  sfx.click()
+}
+
+function rerollCombat(d: D, fx: Fx[]) {
+  const c = d.combat
+  if (!c || c.rerollsLeft <= 0) return
+  c.dice = c.dice.map((x) => (x.held ? x : { face: rollFace(hasPerk(d, 'sharpEyes')), held: false }))
+  c.rerollsLeft -= 1
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+}
+
+function setTarget(d: D, _fx: Fx[], i: number) { if (d.combat && d.combat.enemies[i]?.hp > 0) d.combat.target = i }
+
+interface HitOpts { element?: Element | null; pierce?: boolean; who: string; crit?: number }
+
+function hitEnemy(d: D, fx: Fx[], idx: number, raw: number, o: HitOpts) {
+  const c = d.combat!
+  const e = c.enemies[idx]
+  if (!e || e.hp <= 0) return 0
+  const reaction = elementReaction(e.aura, o.element ?? null)
+  let mult = o.crit ?? 1
+  let pierce = !!o.pierce
+  if (reaction) {
+    e.aura = null
+    mult *= hasPerk(d, 'elementalist') ? 3 : 2
+    if (reaction.id === 'electrocute') { e.stunned = 1; mult *= 2 }
+    if (reaction.id === 'steam') { e.shred = Math.min(1, e.shred + 0.5); pierce = true }
+  } else if (o.element) e.aura = o.element
+  const def = e.def * (1 - e.shred) * (e.guarding ? 0.9 : 0.5) * (pierce ? 0.5 : 1)
+  const dmg = Math.max(1, Math.round((raw * (0.9 + rng.next() * 0.2) - def) * mult))
+  const targets = reaction?.id === 'firestorm' ? c.enemies.map((_, i) => i).filter((i) => c.enemies[i].hp > 0) : [idx]
+  let total = 0
+  for (const t of targets) {
+    const en = c.enemies[t]
+    const hit = Math.min(en.hp, dmg)
+    en.hp -= hit
+    total += hit
+    fx.push({ kind: 'float', text: `${dmg}${mult > 1 ? ` ×${Math.round(mult)}` : ''}`, cls: MULT_CLS(mult), side: 'enemy', idx: t }, { kind: 'flash', side: 'enemy', idx: t })
+    if (en.hp <= 0) { log(d, `💀 ${en.name} defeated!`); d.kills.push(en.defId) }
+  }
+  if (reaction) fx.push({ kind: 'float', text: `${reaction.name}!`, cls: 'text-2xl font-black text-cyan-300', side: 'enemy', idx })
+  log(d, `${o.who} hits ${e.name} for ${dmg}${mult > 1 ? ` ×${Math.round(mult)}` : ''}${reaction ? ` — ${reaction.name}!` : ''}`)
+  if (c.enemies[c.target]?.hp <= 0) { const n = c.enemies.findIndex((x) => x.hp > 0); if (n >= 0) c.target = n }
+  return total
+}
+
+/** Resolve the rolled faces: matching faces chain ×2/×4/×10, crits stack ×2/×4/×10. */
+function executeTurn(d: D, fx: Fx[]) {
+  const c = d.combat
+  if (!c || !c.rolled) return
+  const x = derive(d)
+  const groups = groupFaces(c.dice.map((z) => z.face))
+  const boost = x.relics.has('comboBoost')
+  const artist = hasPerk(d, 'comboArtist')
+  const gm = (n: number) => n * groupMultiplier(n + (boost && n >= 2 ? 1 : 0), artist)
+  const crits = groups.get('crit') ?? 0
+  let cm = critMultiplier(crits)
+  if (c.preemptiveCrit) { cm = Math.max(2, cm * 2); c.preemptiveCrit = false }
+  const dmgMult = (c.awakened ? 1.5 : 1) * (hasPerk(d, 'berserker') && d.hero.hp < x.maxHp * 0.5 ? 1.5 : 1)
+  let bestMult = cm
+  let dealt = 0
+  const t = () => c.target
+  const n = (f: CombatFace) => groups.get(f) ?? 0
+  if (n('defend')) {
+    const b = Math.round((x.def * 1.5 + 4) * gm(n('defend')))
+    c.block += b
+    fx.push({ kind: 'float', text: `🛡️ +${b}`, cls: 'text-2xl text-sky-300', side: 'hero', idx: 0 })
+    log(d, `🛡️ Defend ×${n('defend')}: block ${b}.`)
+  }
+  if (n('attack')) {
+    const m = gm(n('attack'))
+    bestMult = Math.max(bestMult, (m / n('attack')) * cm)
+    dealt += hitEnemy(d, fx, t(), x.atk * 1.5 * m * dmgMult, { who: `⚔️ Attack ×${n('attack')}`, crit: cm, element: null })
+  }
+  if (n('skill')) {
+    const k = n('skill')
+    const cost = 3 * k
+    const full = d.hero.mp >= cost
+    d.hero.mp = Math.max(0, d.hero.mp - cost)
+    const m = gm(k)
+    bestMult = Math.max(bestMult, (m / k) * cm)
+    dealt += hitEnemy(d, fx, t(), x.skill * 1.5 * m * dmgMult * (full ? 1 : 0.5), { who: `🔮 Skill ×${k}${full ? '' : ' (low MP)'}`, crit: cm, pierce: true })
+  }
+  if (n('element')) {
+    const k = n('element')
+    const m = gm(k)
+    bestMult = Math.max(bestMult, (m / k) * cm)
+    dealt += hitEnemy(d, fx, t(), x.skill * m * dmgMult, { who: `${ELEMENT_META[x.element].icon} ${ELEMENT_META[x.element].psychic} ×${k}`, crit: cm, element: x.element })
+  }
+  if (crits && !n('attack') && !n('skill') && !n('element')) {
+    dealt += hitEnemy(d, fx, t(), x.atk * dmgMult, { who: '💥 Crit strike', crit: cm })
+  }
+  if (!dealt && !n('defend')) log(d, '· All blanks — nothing lands.')
+  // Combo chain + juice
+  const combo = [...groups.entries()].some(([f, k]) => k >= 2 && f !== 'miss') || crits > 0
+  c.chain = combo ? c.chain + 1 : 0
+  if (dealt) fx.push({ kind: 'hitstop' }, { kind: 'shake', big: bestMult >= 4 })
+  if (bestMult >= 10) { fx.push({ kind: 'cutin', text: `ULTIMATE ×${Math.round(bestMult)}`, sub: `${d.hero.name} unleashes everything` }); sfx.ultimate() }
+  else if (bestMult >= 2) sfx.crit(Math.min(4, bestMult / 2))
+  else if (dealt) sfx.hit()
+  if (c.chain >= 2) { fx.push({ kind: 'toast', text: `COMBO CHAIN ×${c.chain}`, cls: 'text-amber-300' }); sfx.combo(c.chain) }
+  // Lifesteal (Vampire Fang relic 15%, Vampire perk 10%)
+  const ls = (x.relics.has('lifesteal') ? 0.15 : 0) + (hasPerk(d, 'vampire') ? 0.1 : 0)
+  if (ls && dealt) d.hero.hp = Math.min(x.maxHp, d.hero.hp + Math.round(dealt * ls))
+  if (checkVictory(d, fx)) return
+  // Companions
+  const runsDone = 5 - d.runsLeft
+  for (const m of d.party) {
+    if (m.hp <= 0) continue
+    const alive = c.enemies.map((_, i) => i).filter((i) => c.enemies[i].hp > 0)
+    if (!alive.length) break
+    hitEnemy(d, fx, alive.includes(c.target) ? c.target : rng.pick(alive), m.atk * (1 + 0.2 * runsDone), { who: `${m.name} ${ELEMENT_META[m.element].icon}`, element: m.element })
+  }
+  // Pet
+  if (d.pet?.alive && !d.pet.sulking && rng.chance(0.3)) {
+    const alive = c.enemies.filter((e) => e.hp > 0)
+    if (alive.length) {
+      const e = rng.pick(alive)
+      if (rng.chance(0.3)) { e.stunned = Math.max(e.stunned, 1); log(d, `🐕 ${d.pet.name} barks — ${e.name} is distracted (stunned)!`) }
+      else hitEnemy(d, fx, c.enemies.indexOf(e), 6 + 4 * runsDone, { who: `🐕 ${d.pet.name}` })
+    }
+  }
+  if (checkVictory(d, fx)) return
+  enemyPhase(d, fx)
+  if (d.combat && d.phase === 'combat') startTurn(d, fx)
+}
+
+function enemyPhase(d: D, fx: Fx[]) {
+  const c = d.combat!
+  const x = derive(d)
+  const heavy = c.turn % 3 === 0
+  for (const e of c.enemies) {
+    if (e.hp <= 0) continue
+    e.guarding = false
+    if (e.stunned > 0) { e.stunned -= 1; if (e.charging) { e.charging = false; log(d, `⚡ ${e.name} is stunned — its heavy strike fizzles!`) } else log(d, `💫 ${e.name} is stunned!`); continue }
+    if (!e.enraged && c.kind !== 'normal' && e.hp < e.maxHp * 0.4) { e.enraged = true; e.atk = Math.round(e.atk * 1.3); log(d, `😡 ${e.name} becomes ENRAGED!`) }
+    let atk = e.boss && heavy ? e.atk * 2 : e.atk
+    if (e.boss && heavy) log(d, '☄️ ORBITAL DECREE!')
+    if (e.charging) { e.charging = false; atk = Math.round(atk * 1.8); log(d, `💢 ${e.name} unleashes a HEAVY STRIKE!`) }
+    else if (!(e.boss && heavy)) {
+      const intent = rng.next()
+      if (intent < 0.16) { e.charging = true; log(d, `💢 ${e.name} winds up a heavy strike — roll Defend, or stun it with Electrocute!`); continue }
+      if (intent < 0.26) { e.guarding = true; log(d, `🛡️ ${e.name} raises its guard.`); continue }
+    }
+    const focusHero = d.hero.hp < x.maxHp * 0.35
+    const roll = focusHero ? 1 : rng.next()
+    const allies = d.party.filter((m) => m.hp > 0)
+    if (roll < 0.07 && d.pet?.alive) {
+      d.pet.hp -= 4
+      log(d, `${e.name} lunges at ${d.pet.name}! (−4)`)
+      if (d.pet.hp <= 0) killPet(d, 'was struck down protecting you.')
+      continue
+    }
+    if (roll < 0.3 && allies.length) {
+      const m = rng.pick(allies)
+      const dmg = Math.max(1, Math.round(atk * (0.85 + rng.next() * 0.3) - 3))
+      m.hp = Math.max(0, m.hp - dmg)
+      log(d, `${e.name} hits ${m.name} for ${dmg}.`)
+      if (m.hp <= 0) companionFalls(d, m)
+      continue
+    }
+    const guard = allies.find((m) => m.trait === 'steady')
+    if (guard && rng.chance(0.2)) {
+      const dmg = Math.max(1, Math.round(atk * 0.7))
+      guard.hp = Math.max(0, guard.hp - dmg)
+      log(d, `🪨 ${guard.name} steps in front of you and takes ${dmg}.`)
+      if (guard.hp <= 0) companionFalls(d, guard)
+      continue
+    }
+    if (rng.chance(x.evade / 100)) { fx.push({ kind: 'float', text: 'DODGE', cls: 'text-2xl text-emerald-300', side: 'hero', idx: 0 }); log(d, `You dodged ${e.name}!`); continue }
+    let dmg = Math.max(1, Math.round(atk * (0.85 + rng.next() * 0.3) - x.def * 0.5))
+    if (c.block > 0) { const b = Math.min(c.block, dmg); c.block -= b; dmg -= b; if (b) fx.push({ kind: 'float', text: `blocked ${b}`, cls: 'text-xl text-sky-300', side: 'hero', idx: 0 }) }
+    if (dmg <= 0) continue
+    d.hero.hp -= dmg
+    fx.push({ kind: 'float', text: `−${dmg}`, cls: 'text-4xl text-red-500', side: 'hero', idx: 0 }, { kind: 'flash', side: 'hero', idx: 0 }, { kind: 'shake' }, { kind: 'hitstop' })
+    sfx.hurt()
+    log(d, `${e.name} hits you for ${dmg}.`)
+    if (d.hero.hp <= 0) {
+      if (c.kind === 'boss' && d.pet?.alive) {
+        d.pet.alive = false
+        d.pet.hp = 0
+        d.hero.hp = Math.round(x.maxHp * 0.5)
+        c.awakened = true
+        d.hero.badges.push({ id: 'awakened', name: 'Awakened', desc: 'Your pet’s sacrifice: damage ×1.5.', kind: 'blessing' })
+        fx.push({ kind: 'cutin', text: 'AWAKENED', sub: `${d.pet.name} took the fatal blow…` })
+        log(d, `🐕 ${d.pet.name} leapt in front of the lethal strike. You restore 50% HP and AWAKEN.`)
+        sfx.jackpot()
+        continue
+      }
+      if (x.relics.has('revive') && !c.reviveUsed) {
+        c.reviveUsed = true
+        d.hero.hp = Math.round(x.maxHp * 0.3)
+        fx.push({ kind: 'toast', text: '🪶 PHOENIX FEATHER — REVIVED', cls: 'text-orange-300' })
+        log(d, '🪶 The Phoenix Feather flares: you rise at 30% HP!')
+        continue
+      }
+      endGame(d, fx, 'bad')
+      return
+    }
+  }
+  c.block = 0
+}
+
+const STAT_DIE: StatKey[] = ['STR', 'VIT', 'INT', 'AGI', 'LUK']
+
+function checkVictory(d: D, fx: Fx[]) {
+  const c = d.combat
+  if (!c || c.enemies.some((e) => e.hp > 0)) return false
+  const run = d.dungeon
+  if (c.kind === 'boss') {
+    d.combat = null
+    if (d.brainwashed) { endGame(d, fx, 'villain'); return true }
+    d.bossDefeated = true
+    d.phase = 'throne'
+    fx.push({ kind: 'cutin', text: 'THE DICTATOR FALLS', sub: 'An empty throne waits.' })
+    sfx.ultimate()
+    return true
+  }
+  const runsDone = 5 - d.runsLeft
+  const mult = run?.mults.combat ?? 1
+  const tough = c.kind !== 'normal'
+  const coins = Math.round((6 + 5 * runsDone) * c.enemies.length * (tough ? 2 : 1) * mult)
+  const gems = Math.round((3 + c.enemies.length * 2) * (tough ? 1.5 : 1) * mult)
+  d.coins += coins
+  for (let i = 0; i < gems; i++) addXp(d, rng.pick(STAT_KEYS), 8)
+  // Dice-rolled direct stat-up: which stat (6 = your weakest) and how much
+  const sd = rng.d6()
+  const weakest = STAT_KEYS.reduce((a, k) => (effectivePower(d.hero.stats[k]) < effectivePower(d.hero.stats[a]) ? k : a), 'STR' as StatKey)
+  const stat = sd === 6 ? weakest : STAT_DIE[sd - 1]
+  const ad = rng.d6()
+  const tiers = (ad === 6 ? 2 : ad >= 3 ? 1 : 0) + (tough ? 1 : 0)
+  let up = ''
+  if (tiers) { for (let i = 0; i < tiers; i++) statUp(d, stat); up = `${stat} +${tiers} tier${tiers > 1 ? 's' : ''}` }
+  else { addXp(d, stat, 60); up = `${stat} +60 XP` }
+  d.lastDice = [sd, ad]
+  fx.push({ kind: 'toast', text: `VICTORY · 🎲${sd}/${ad} ${up}`, cls: 'text-emerald-300' }, { kind: 'vacuum', coins: Math.min(14, 4 + c.enemies.length * 3), gems: Math.min(14, gems) })
+  sfx.success()
+  log(d, `🏆 Victory! +${coins} coins, ${gems} XP gems. Stat die ${sd}, power die ${ad}: ${up}.`)
+  // Corpse grids: humanoids drop a 1×4 head-to-toe grid, monsters a 2×2 grid
+  const corpses = c.enemies.map((e) => {
+    const human = !e.monster && e.sprite.base === 'humanoid'
+    const kind: ContainerKind = human ? 'corpseHuman' : 'corpseMonster'
+    return genContainer(d, kind, { label: `${e.name}${human ? "'s Corpse" : ' Remains'}`, fill: tough ? 0.65 : 0.5, table: c.kind === 'guardian' ? 'rareSafe' : 'standard' })
+  })
+  d.combat = null
+  if (c.kind === 'guardian') {
+    d.openContainer = corpses.shift() ?? null
+    d.lootQueue.push(...corpses)
+    completeRun(d, fx, true)
+    return true
+  }
+  corpses.forEach((k) => addObject(d, k.kind, true, k.label, k))
+  d.phase = 'explore'
+  return true
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Offer, boss, throne, endings, Reincarnation Die
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function answerOffer(d: D, _fx: Fx[], accept: boolean) {
+  if (d.phase !== 'offer') return
+  d.phase = 'hub'
+  if (accept) {
+    d.brainwashed = true
+    STAT_KEYS.forEach((k) => statUp(d, k))
+    d.hero.badges.push({ id: 'gift', name: "Dictator's Gift", desc: 'Every stat +1 tier. Something feels… quiet.', kind: 'blessing' })
+    log(d, 'You take the envoy’s hand. Power floods in. The city looks a little greyer — no matter.')
+  } else {
+    statUp(d, 'VIT')
+    d.hero.badges.push({ id: 'unbowed', name: 'Unbowed', desc: 'Refused the Dictator: VIT +1 tier.', kind: 'blessing' })
+    log(d, 'You spit at the envoy’s feet. "Unbowed": VIT +1 tier.')
+    sfx.success()
+  }
+}
+
+function fightBoss(d: D, fx: Fx[]) {
+  if (d.phase !== 'bossIntro') return
+  startCombat(d, fx, 'boss')
+}
+
+function throneChoice(d: D, fx: Fx[], take: boolean) {
+  if (d.phase !== 'throne') return
+  endGame(d, fx, take ? 'fallen' : 'normal')
+}
+
+function endGame(d: D, _fx: Fx[], id: EndingId) {
+  d.phase = 'ending'
+  d.ending = id
+  d.combat = null
+  d.openContainer = null
+  d.lootQueue = []
+  d.merchant = null
+  const best = STAT_KEYS.reduce((a, k) => (d.hero.stats[k].tier > d.hero.stats[a].tier ? k : a), 'STR' as StatKey)
+  const power = Math.round(STAT_KEYS.reduce((a, k) => a + effectivePower(d.hero.stats[k]), 0))
+  const comp = loadComp()
+  if (!comp.endings.includes(id)) comp.endings.push(id)
+  if (!comp.eras.includes('modern')) comp.eras.push('modern')
+  saveComp(comp)
+  editLegacy((l) => {
+    if (id === 'normal' || id === 'fallen') l.heroes.forEach((h) => { if (h.darkRuler) h.consumed = true })
+    l.heroes.push({ name: d.hero.name, ending: id, bestStat: best, bestTier: d.hero.stats[best].tier, power, darkRuler: id === 'fallen' })
+  })
+  saveRerolls(0)
+  d.carry = { allowed: 0, die: 0, picked: [] }
+  if (id === 'bad') sfx.fail()
+  else sfx.jackpot()
+}
+
+/** Reincarnation Die: 1–2 → carry nothing, 3–5 → 1 item, 6 → 2 items. */
+function rollCarryDie(d: D, fx: Fx[]) {
+  if (!d.carry || d.carry.die) return
+  const v = rng.d6()
+  d.carry.die = v
+  d.carry.allowed = v === 6 ? 2 : v >= 3 ? 1 : 0
+  fx.push({ kind: 'dice' })
+  sfx.dice()
+}
+
+function toggleCarry(d: D, _fx: Fx[], uidStr: string) {
+  const c = d.carry
+  if (!c?.die) return
+  if (c.picked.includes(uidStr)) c.picked = c.picked.filter((x) => x !== uidStr)
+  else if (c.picked.length < c.allowed) c.picked.push(uidStr)
+}
+
+export function carryCandidates(d: D): ItemInstance[] {
+  return [...d.inventory, ...(Object.values(d.equipment) as (ItemInstance | null)[]), ...d.relics].filter((x): x is ItemInstance => !!x)
+}
+
+function confirmCarry(d: D) {
+  const c = d.carry
+  if (!c) return
+  const ids = carryCandidates(d).filter((i) => c.picked.includes(i.uid)).map((i) => i.defId)
+  editLegacy((l) => { l.carryover = ids.slice(0, 2) })
+  c.allowed = -1
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Inventory, equipment, relics, synthesis
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const EQUIP_CATS: EquipSlot[] = ['helmet', 'weapon', 'accessory', 'bag', 'armor']
+
+/** Equip any item instance; the replaced item goes back into the bag (or Left Behind). Returns false if impossible. */
+function equipInstance(d: D, it: ItemInstance): boolean {
+  const def = ITEM_MAP[it.defId]
+  if (def.category === 'relic') {
+    let i = d.relics.findIndex((r) => !r)
+    if (i < 0) i = 0
+    const old = d.relics[i]
+    d.relics[i] = it
+    if (old) giveItem(d, old, 'relic swap')
+    log(d, `${def.icon} Relic equipped: ${def.name}.`)
+    return true
+  }
+  if (!EQUIP_CATS.includes(def.category as EquipSlot)) return false
+  const slot = def.category as EquipSlot
+  const old = d.equipment[slot]
+  if (slot === 'bag') {
+    const list = d.inventory.filter((x): x is ItemInstance => !!x)
+    if (old) list.push(old)
+    const cap = def.bagSlots ?? POCKET
+    const keep = list.slice(0, cap)
+    const spill = list.slice(cap)
+    d.equipment.bag = it
+    d.inventory = pad(keep, cap)
+    if (spill.length) d.leftBehind.push(holdingContainer(spill, 'Bag Swap Overflow'))
+  } else {
+    d.equipment[slot] = it
+    if (old) giveItem(d, old, 'swap')
+  }
+  log(d, `Equipped ${def.name}.`)
+  return true
+}
+
+function equipInv(d: D, _fx: Fx[], idx: number) {
+  const it = d.inventory[idx]
+  if (!it) return
+  d.inventory[idx] = null
+  if (!equipInstance(d, it)) { d.inventory[idx] = it; return }
+  sfx.click()
+}
+
+function unequip(d: D, _fx: Fx[], slot: EquipSlot) {
+  const it = d.equipment[slot]
+  if (!it) return
+  if (slot === 'bag') {
+    const list = d.inventory.filter((x): x is ItemInstance => !!x)
+    list.push(it)
+    d.equipment.bag = null
+    d.inventory = pad(list.slice(0, POCKET), POCKET)
+    if (list.length > POCKET) d.leftBehind.push(holdingContainer(list.slice(POCKET), 'Unequipped Bag Contents'))
+  } else {
+    d.equipment[slot] = null
+    giveItem(d, it, 'unequip')
+  }
+  sfx.click()
+}
+
+function unequipRelic(d: D, _fx: Fx[], i: number) {
+  const it = d.relics[i]
+  if (!it) return
+  d.relics[i] = null
+  giveItem(d, it, 'relic')
+  sfx.click()
+}
+
+function useInv(d: D, _fx: Fx[], idx: number) {
+  const def = defOf(d.inventory[idx])
+  if (!def || def.category !== 'consumable') return
+  applyConsumable(d, def)
+  d.inventory[idx] = null
+}
+
+/** Drop: nothing is ever destroyed — dropped items wait in Left Behind. */
+function dropInv(d: D, _fx: Fx[], idx: number) {
+  const it = d.inventory[idx]
+  if (!it) return
+  d.inventory[idx] = null
+  const box = d.leftBehind.find((c) => c.label === 'Dropped Items' && c.slots.some((s) => !s))
+  if (box) box.slots[firstFree(box.slots)] = it
+  else d.leftBehind.push(holdingContainer([it], 'Dropped Items'))
+  log(d, `Dropped ${ITEM_MAP[it.defId].name} (recoverable from Left Behind).`)
+  sfx.click()
+}
+
+function scrapInv(d: D, _fx: Fx[], idx: number) {
+  const def = defOf(d.inventory[idx])
+  if (!def) return
+  const v = rarityIndex(def.rarity) * 2 + 1
+  d.shards += v
+  d.inventory[idx] = null
+  log(d, `♻️ Scrapped ${def.name} → +${v} ◆`)
+  sfx.click()
+}
+
+function autoSort(d: D) {
+  const order = ['weapon', 'helmet', 'armor', 'accessory', 'bag', 'relic', 'consumable', 'misc']
+  const list = d.inventory.filter((x): x is ItemInstance => !!x).sort((a, b) => {
+    const A = ITEM_MAP[a.defId], B = ITEM_MAP[b.defId]
+    return order.indexOf(A.category) - order.indexOf(B.category) || rarityIndex(B.rarity) - rarityIndex(A.rarity) || A.name.localeCompare(B.name)
+  })
+  d.inventory = pad(list, d.inventory.length)
+  sfx.click()
+}
+
+function enhance(d: D, _fx: Fx[], slot: EquipSlot) {
+  const it = d.equipment[slot]
+  if (!it || slot === 'bag' || slot === 'accessory') return
+  const cost = (it.plus + 1) * 5
+  if (d.shards < cost) { log(d, `Need ${cost} ◆ to enhance.`); sfx.fail(); return }
+  d.shards -= cost
+  it.plus += 1
+  log(d, `🔨 ${ITEM_MAP[it.defId].name} enhanced to +${it.plus}.`)
+  sfx.success()
+}
+
+function giveTo(d: D, _fx: Fx[], idx: number, target: number | 'pet') {
+  const it = d.inventory[idx]
+  if (!it) return
+  if (target === 'pet') {
+    if (!d.pet?.alive || d.pet.carry) return
+    d.pet.carry = it
+    log(d, `🐕 ${d.pet.name} happily carries the ${ITEM_MAP[it.defId].name}. (It may wander off with it…)`)
+  } else {
+    const m = d.party[target]
+    const f = m ? firstFree(m.pouch) : -1
+    if (f < 0) return
+    m.pouch[f] = it
+  }
+  d.inventory[idx] = null
+}
+
+function retrieve(d: D, _fx: Fx[], from: number | 'pet', slot = 0) {
+  const it = from === 'pet' ? d.pet?.carry ?? null : d.party[from]?.pouch[slot] ?? null
+  if (!it) return
+  if (!addToBag(d, it)) { log(d, 'Bag full.'); sfx.fail(); return }
+  if (from === 'pet') d.pet!.carry = null
+  else d.party[from].pouch[slot] = null
+}
+
+export type SynthSource = { where: 'inv' | 'loot'; idx: number }
+
+function itemAt(d: D, s: SynthSource) { return s.where === 'inv' ? d.inventory[s.idx] : d.openContainer?.slots[s.idx] ?? null }
+
+/** Exact-name synthesis of 2 or 3 copies; hidden Jokers stand in for one copy. */
+function synthesize(d: D, fx: Fx[], sources: SynthSource[]) {
+  if (!d.synthesisUnlocked) return
+  const items = sources.map((s) => itemAt(d, s))
+  if (items.some((i) => !i)) return
+  const defs = items.map((i) => ITEM_MAP[i!.defId])
+  if (defs.slice(1).some((x) => !synthCompatible(defs[0], x))) return
+  const plan = planSynthesis(defs, derive(d).luckMult)
+  if (!plan) return
+  const res = rollSynthesis(plan, CONTAINER_POOL)
+  // Consume all inputs (on Fail the base copy survives)
+  const keepIdx = res.def ? -1 : defs.findIndex((x) => !x.isJoker)
+  sources.forEach((s, i) => {
+    if (i === keepIdx) return
+    if (s.where === 'inv') d.inventory[s.idx] = null
+    else if (d.openContainer) d.openContainer.slots[s.idx] = null
+  })
+  if (!res.def) {
+    log(d, '⚗️ Synthesis failed — the materials crumble (one copy survives).')
+    fx.push({ kind: 'toast', text: '✗ SYNTHESIS FAILED', cls: 'text-orange-300' })
+    sfx.fail()
+    return
+  }
+  const out = makeItem(res.def.id)
+  markSeen('items', out.defId)
+  giveItem(d, out, 'synthesis')
+  const label = res.outcome === 'crit' ? '✦ CRITICAL SYNTHESIS (+2 tiers)' : res.outcome === 'success' ? '✓ SYNTHESIS SUCCESS' : '☠ CRITICAL FAIL — DOWNGRADE'
+  fx.push({ kind: 'toast', text: `${label}: ${res.def.icon} ${res.def.name}`, cls: res.outcome === 'critFail' ? 'text-red-400' : RARITY_STYLE[res.def.rarity].text })
+  if (res.outcome === 'critFail') sfx.fail()
+  else sfx.chime(rarityIndex(res.def.rarity))
+  log(d, `⚗️ ${label} → ${res.def.name} (${res.def.rarity}).`)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Containers & loot window
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function openObject(d: D, fx: Fx[], objId: string) {
+  const run = d.dungeon
+  if (!run || d.combat) return
+  const obj = run.room.find((o) => o.id === objId)
+  if (!obj) return
+  if (!obj.lit) { log(d, `It's too dark to make out that ${obj.icon}. A Scout success lights hidden containers.`); sfx.fail(); return }
+  if (!obj.container) {
+    const reckless = d.party.find((m) => m.trait === 'reckless' && m.hp > 0)
+    if (reckless && obj.kind !== 'corpseHuman' && obj.kind !== 'corpseMonster' && !obj.fixed && rng.chance(0.08)) {
+      obj.container = genContainer(d, obj.kind, { label: obj.label })
+      log(d, `💥 ${reckless.name} kicks the ${obj.label} open — it's a MIMIC!`)
+      startCombat(d, fx, 'normal', true)
+      return
+    }
+    obj.container = genContainer(d, obj.kind, { label: obj.label, fixed: obj.fixed })
+  }
+  d.openContainer = obj.container
+  sfx.click()
+}
+
+function openLeftBehind(d: D, _fx: Fx[], id: string) {
+  const c = d.leftBehind.find((x) => x.id === id)
+  if (c && !d.combat) d.openContainer = c
+}
+
+/** Write the open container back to wherever it lives (room object or Left Behind). */
+function syncOpen(d: D) {
+  const c = d.openContainer
+  if (!c) return
+  const o = d.dungeon?.room.find((x) => x.container?.id === c.id)
+  if (o) o.container = c
+  const i = d.leftBehind.findIndex((x) => x.id === c.id)
+  if (i >= 0) d.leftBehind[i] = c
+}
+
+function withOpen(fn: (d: D, c: ContainerInstance, fx: Fx[]) => void) {
+  return (d: D, fx: Fx[]) => {
+    const c = d.openContainer
+    if (!c) return
+    fn(d, c, fx)
+    syncOpen(d)
+  }
+}
+
+function lootRevealed(d: D) { if (d.openContainer) { d.openContainer.revealed = true; syncOpen(d) } }
+
+function lootTake(d: D, fx: Fx[], slot: number) {
+  withOpen((dd, c) => {
+    const it = c.slots[slot]
+    if (!it) return
+    if (!addToBag(dd, it)) { log(dd, '🎒 Bag full! Equip, use, synthesize, stash, or leave it — it stays here for later.'); sfx.fail(); return }
+    c.slots[slot] = null
+    sfx.click()
+  })(d, fx)
+}
+
+function lootTakeAll(d: D, fx: Fx[]) {
+  withOpen((dd, c) => {
+    c.slots.forEach((it, i) => { if (it && addToBag(dd, it)) c.slots[i] = null })
+    if (c.slots.some(Boolean)) log(dd, '🎒 Bag full — the rest stays in the container (zero-loss).')
+    sfx.click()
+  })(d, fx)
+}
+
+function lootEquip(d: D, fx: Fx[], slot: number) {
+  withOpen((dd, c) => {
+    const it = c.slots[slot]
+    if (!it) return
+    c.slots[slot] = null
+    if (!equipInstance(dd, it)) { c.slots[slot] = it; return }
+    markSeen('items', it.defId)
+    sfx.success()
+  })(d, fx)
+}
+
+function lootUse(d: D, fx: Fx[], slot: number) {
+  withOpen((dd, c) => {
+    const def = defOf(c.slots[slot])
+    if (!def || def.category !== 'consumable') return
+    markSeen('items', def.id)
+    applyConsumable(dd, def)
+    c.slots[slot] = null
+  })(d, fx)
+}
+
+function lootScrap(d: D, fx: Fx[], slot: number) {
+  withOpen((dd, c) => {
+    const def = defOf(c.slots[slot])
+    if (!def) return
+    const v = rarityIndex(def.rarity) * 2 + 1
+    dd.shards += v
+    c.slots[slot] = null
+    log(dd, `♻️ Scrapped ${def.name} → +${v} ◆`)
+  })(d, fx)
+}
+
+function lootStash(d: D, fx: Fx[], slot: number, target: number | 'pet') {
+  withOpen((dd, c) => {
+    const it = c.slots[slot]
+    if (!it) return
+    if (target === 'pet') { if (!dd.pet?.alive || dd.pet.carry) return; dd.pet.carry = it }
+    else { const m = dd.party[target]; const f = m ? firstFree(m.pouch) : -1; if (f < 0) return; m.pouch[f] = it }
+    c.slots[slot] = null
+    log(dd, `Stashed ${ITEM_MAP[it.defId].name} with ${target === 'pet' ? dd.pet!.name : dd.party[target].name}.`)
+  })(d, fx)
+}
+
+function lootSynth(d: D, fx: Fx[], sources: SynthSource[]) {
+  synthesize(d, fx, sources)
+  syncOpen(d)
+}
+
+function closeLoot(d: D) {
+  const c = d.openContainer
+  if (c) {
+    const inRoom = d.dungeon?.room.some((o) => o.container?.id === c.id)
+    const li = d.leftBehind.findIndex((x) => x.id === c.id)
+    if (li >= 0 && !c.slots.some(Boolean)) d.leftBehind.splice(li, 1)
+    else if (!inRoom && li < 0 && c.slots.some(Boolean)) d.leftBehind.push(c)
+  }
+  d.openContainer = d.lootQueue.shift() ?? null
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Registry (App binds each action to its clone→mutate→commit updater)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const ACTIONS = {
+  startExpeditions, chooseDungeon, backToHub, rollEntryDice, enterDungeon,
+  rollNodeDice, swapCompanionDie, pushLuck, confirmDice, chooseCard, nextNode, chooseRoute, rollRouteOff, finishRollOff, choosePerk,
+  buyItem, sellItem, closeMerchant, extractEarly, confrontGuardian,
+  toggleHold, rerollCombat, executeTurn, setTarget,
+  answerOffer, fightBoss, throneChoice, rollCarryDie, toggleCarry, confirmCarry,
+  equipInv, unequip, unequipRelic, useInv, dropInv, scrapInv, autoSort, enhance, giveTo, retrieve, synthesize,
+  openObject, openLeftBehind, lootRevealed, lootTake, lootTakeAll, lootEquip, lootUse, lootScrap, lootStash, lootSynth, closeLoot,
+}
+
+export { endGame }
+export type HybridList = HybridDie[]

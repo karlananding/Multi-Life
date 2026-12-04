@@ -1,4 +1,8 @@
-// ─── Core enums (string unions; erasableSyntaxOnly forbids TS enums) ───────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Core unions (erasableSyntaxOnly forbids TS enums)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export type EraId = 'martial' | 'medieval' | 'modern' | 'scifi'
 
 export type Grade =
   | 'F-' | 'F' | 'F+' | 'E-' | 'E' | 'E+' | 'D-' | 'D' | 'D+' | 'C-' | 'C'
@@ -6,36 +10,52 @@ export type Grade =
 
 export type StatKey = 'STR' | 'VIT' | 'INT' | 'AGI' | 'LUK'
 
-export type Rarity = 'common' | 'rare' | 'unique' | 'legendary' | 'mythic'
+/** Unified 6-tier rarity scale. */
+export type Rarity = 'common' | 'rare' | 'epic' | 'unique' | 'legendary' | 'mythic'
 
-export type ItemCategory = 'weapon' | 'armor' | 'bag' | 'accessory' | 'consumable' | 'misc'
+export type ItemCategory = 'weapon' | 'helmet' | 'armor' | 'accessory' | 'bag' | 'relic' | 'consumable' | 'misc'
 
-export type EquipSlot = 'weapon' | 'armor' | 'accessory' | 'bag'
+/** 5 humanoid equipment slots. */
+export type EquipSlot = 'helmet' | 'weapon' | 'accessory' | 'bag' | 'armor'
 
 export type Element = 'fire' | 'water' | 'wind' | 'lightning'
 
-export type ActionSymbol = 'scout' | 'move' | 'rest' | 'train' | 'combat'
+/** 6-face exploration action symbols. */
+export type ActionSymbol = 'combat' | 'scout' | 'train' | 'fortune' | 'rest' | 'misfortune'
+
+/** 6-face combat dice. */
+export type CombatFace = 'attack' | 'defend' | 'skill' | 'crit' | 'element' | 'miss'
 
 export type OutcomeTier = 'critSuccess' | 'success' | 'normal' | 'fail' | 'critFail'
 
-export type DropTableId = 'standard' | 'highRisk' | 'secret'
+export type DropTableId = 'standard' | 'rareSafe' | 'highRarity' | 'secret' | 'mythic'
 
-export type ContainerKind = 'clothes' | 'pouch' | 'backpack' | 'drawer' | 'firstaid' | 'cabinet' | 'vault' | 'corpseHuman' | 'corpseMonster'
+export type ContainerKind =
+  | 'clothes' | 'bag' | 'drawer' | 'rareSafe' | 'uniqueCabinet' | 'legendaryCabinet' | 'mythicBox' | 'vault'
+  | 'corpseHuman' | 'corpseMonster'
 
-export type EndingId = 'bad' | 'normal' | 'corruption' | 'meta'
+export type EndingId = 'bad' | 'normal' | 'villain' | 'fallen' | 'meta'
 
-export type OverlayKey = 'bat' | 'blade' | 'gun' | 'vest' | 'coat' | 'glasses' | 'crown'
+export type OverlayKey = 'bat' | 'blade' | 'gun' | 'vest' | 'coat' | 'glasses' | 'crown' | 'cap'
 
 export type SpriteBase = 'humanoid' | 'blob' | 'drone' | 'dog'
 
-// ─── Stats ─────────────────────────────────────────────────────────────────────
+export type RelicEffect = 'extraDie' | 'comboBoost' | 'lifesteal' | 'revive' | 'liberation' | 'luck' | 'shield'
+
+export type PerkId =
+  | 'ironSkin' | 'berserker' | 'comboArtist' | 'treasureHunter' | 'fortune' | 'leadership'
+  | 'secondWind' | 'elementalist' | 'sharpEyes' | 'gambler' | 'haggler' | 'vampire'
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Stats & badges
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export interface StatValue {
   /** 0..20 index into GRADES */
   tier: number
-  /** Deformed-birth multiplier (2 = mutated, 1 = normal) */
+  /** Deformed-birth gift multiplier (2 = mutated ×2, kept forever) */
   mult: number
-  /** Cursed stats operate at half power until cleansed */
+  /** Cursed ×0.5 penalty — Blessings cleanse only this, never the ×2 gift */
   cursed: boolean
   /** Training progress toward the next tier (0..99) */
   xp: number
@@ -47,10 +67,12 @@ export interface Badge {
   id: string
   name: string
   desc: string
-  kind: 'curse' | 'blessing'
+  kind: 'curse' | 'blessing' | 'injury'
 }
 
-// ─── Sprites ───────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Sprites
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export type Palette = Record<string, string>
 
@@ -62,16 +84,19 @@ export interface SpriteDef {
   sheet?: string
 }
 
-// ─── Items ─────────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Items
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export interface ItemDef {
   id: string
   name: string
+  era: EraId
   category: ItemCategory
   rarity: Rarity
   icon: string
   desc: string
-  /** Wildcard merge material. Never mentioned in flavor text. */
+  /** Hidden wildcard: counts as 1 copy of any same-tier item during synthesis. Never shown in UI text. */
   isJoker?: boolean
   atk?: number
   def?: number
@@ -79,11 +104,11 @@ export interface ItemDef {
   bonus?: Partial<Record<StatKey, number>>
   bagSlots?: number
   heal?: number
+  mp?: number
   cleanse?: boolean
-  /** Tag used by the hidden meta ending */
-  relic?: 'liberation'
-  /** Dice tray aura when equipped */
-  diceAura?: 'gold' | 'mythic'
+  relic?: RelicEffect
+  diceAura?: 'gold' | 'mythic' | 'psychic'
+  subtype?: 'fish' | 'dish'
   overlay?: OverlayKey
   color?: string
 }
@@ -99,7 +124,9 @@ export type Slots = (ItemInstance | null)[]
 
 export type Equipment = Record<EquipSlot, ItemInstance | null>
 
-// ─── Containers & dungeons ─────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Containers, rooms & dungeons
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export interface ContainerDef {
   kind: ContainerKind
@@ -107,6 +134,7 @@ export interface ContainerDef {
   cols: number
   rows: number
   icon: string
+  table: DropTableId
 }
 
 export interface ContainerInstance {
@@ -120,22 +148,29 @@ export interface ContainerInstance {
   revealed: boolean
 }
 
+/** A clickable object in the current room. Stealthy until a Scout roll illuminates it. */
 export interface RoomObject {
   id: string
   label: string
   icon: string
-  container: ContainerKind
-  /** Position on the stage in percent */
+  kind: ContainerKind
   x: number
   y: number
-  /** Fixed loot (tutorial) – item ids per slot, null = empty */
+  lit: boolean
+  /** Fixed loot (tutorial) – item ids per slot */
   fixed?: (string | null)[]
-  /** Only appears after a 666 entry roll */
-  secret?: boolean
+  container: ContainerInstance | null
+}
+
+export interface ObjectTemplate {
+  kind: ContainerKind
+  label: string
+  icon: string
 }
 
 export interface DungeonDef {
   id: string
+  era: EraId
   name: string
   icon: string
   level: number
@@ -143,42 +178,79 @@ export interface DungeonDef {
   boss?: boolean
   tutorial?: boolean
   backdrop: string
-  /** 48x48 LimeZu scene preview (public/assets/game/backdrops/<key>.png) */
   scene?: string
   decor: string
   blurb: string
   enemies: string[]
   guardian: string
-  objects: RoomObject[]
+  /** Weighted pool of containers rooms are furnished from */
+  objectPool: ObjectTemplate[]
 }
 
-// ─── Encounters ────────────────────────────────────────────────────────────────
+export interface DungeonModifier {
+  id: string
+  name: string
+  icon: string
+  desc: string
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Dice & encounters
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** One hybrid die: a 6-face action symbol and independent 1–6 pips. */
+export interface HybridDie {
+  symbol: ActionSymbol
+  pip: number
+  source: 'hero' | 'companion' | 'relic'
+}
+
+export interface Synergy {
+  symbol: ActionSymbol | null
+  count: number
+  label: string | null
+}
 
 export type Effect =
   | { t: 'hp'; v: number }
   | { t: 'mp'; v: number }
   | { t: 'xp'; stat: StatKey; v: number }
+  | { t: 'statUp'; stat: StatKey | 'random' }
   | { t: 'reveal' }
-  | { t: 'loot'; container: ContainerKind }
+  | { t: 'spawn'; container: ContainerKind }
+  | { t: 'item'; rarity?: Rarity; category?: ItemCategory }
   | { t: 'combat'; elite?: boolean }
-  | { t: 'recruit' }
-  | { t: 'cleanse' }
-  | { t: 'curse'; stat: StatKey }
+  | { t: 'recruit'; homage?: boolean }
+  | { t: 'blessing' }
+  | { t: 'curse'; stat: StatKey | 'random' }
+  | { t: 'injury' }
   | { t: 'shards'; v: number }
+  | { t: 'coins'; v: number }
   | { t: 'advance' }
   | { t: 'petHurt'; v: number }
+  | { t: 'merchant' }
+  | { t: 'perk' }
+  | { t: 'fish' }
+  | { t: 'dish' }
+  | { t: 'unlockSynthesis' }
+  | { t: 'pet' }
+  | { t: 'legacy' }
+
+export type CardRarity = 'common' | 'rare' | 'epic'
 
 export interface EncounterCard {
   id: string
   symbol: ActionSymbol
+  rarity: CardRarity
   title: string
   icon: string
   text: string
   stat: StatKey
   dc: number
   effects: Partial<Record<OutcomeTier, Effect[]>>
-  /** Restrict to these dungeons */
   dungeons?: string[]
+  /** Only offered while the condition holds */
+  requires?: 'noPet' | 'synthesisLocked' | 'legacy'
 }
 
 export interface CheckResult {
@@ -187,20 +259,30 @@ export interface CheckResult {
   total: number
   dc: number
   tier: OutcomeTier
+  /** Numeric triple (111..666), if rolled */
+  triple: number | null
 }
 
-// ─── Characters ────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Characters
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export interface EnemyDef {
   id: string
+  era: EraId
   name: string
+  /** Name shown while brainwashed by the villain (the truth is revealed at the ending) */
+  maskName?: string
   hp: number
   atk: number
   def: number
   element?: Element
   sprite: SpriteDef
   boss?: boolean
+  monster?: boolean
 }
+
+export type CompanionTrait = 'lucky' | 'reckless' | 'loud' | 'jinx' | 'steady' | 'dicer'
 
 export interface CompanionDef {
   id: string
@@ -209,20 +291,24 @@ export interface CompanionDef {
   hp: number
   atk: number
   element: Element
-  trait: 'lucky' | 'reckless' | 'steady'
+  trait: CompanionTrait
   sprite: SpriteDef
+  /** Rare parody hero with a high multiplier */
+  homage?: boolean
 }
 
 export interface CompanionState {
   defId: string
   name: string
+  title: string
   hp: number
   maxHp: number
   atk: number
   element: Element
-  trait: CompanionDef['trait']
+  trait: CompanionTrait
   sprite: SpriteDef
   pouch: Slots
+  homage: boolean
 }
 
 export interface PetState {
@@ -231,19 +317,33 @@ export interface PetState {
   maxHp: number
   alive: boolean
   carry: ItemInstance | null
+  /** Disobeying this room: no fetching, no help in fights */
+  sulking?: boolean
 }
 
 export interface Hero {
   name: string
+  birth: Rarity
   stats: StatBlock
   hp: number
   mp: number
   badges: Badge[]
   palette: Palette
   sheet: string
+  /** Innate psychic affinity (Supernatural Modern) — powers the [Element] combat face */
+  element: Element
 }
 
-// ─── Combat ────────────────────────────────────────────────────────────────────
+export interface Perk {
+  id: PerkId
+  name: string
+  icon: string
+  desc: string
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Combat
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export interface CombatEnemy {
   uid: string
@@ -255,28 +355,39 @@ export interface CombatEnemy {
   def: number
   aura: Element | null
   stunned: number
+  shred: number
   sprite: SpriteDef
   boss: boolean
-  /** Telegraphed heavy strike lands on the enemy's next action */
+  monster: boolean
   charging: boolean
   guarding: boolean
   enraged: boolean
 }
 
+export interface CombatDie {
+  face: CombatFace
+  held: boolean
+}
+
 export interface CombatState {
   enemies: CombatEnemy[]
   target: number
-  ap: number
-  apDice: number[]
+  dice: CombatDie[]
+  rerollsLeft: number
+  rolled: boolean
   turn: number
-  defending: boolean
+  block: number
   chain: number
   preemptiveCrit: boolean
   awakened: boolean
-  kind: 'normal' | 'guardian' | 'boss'
+  reviveUsed: boolean
+  kind: 'normal' | 'elite' | 'guardian' | 'boss'
+  startedAt: number
 }
 
-// ─── Persistence ───────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Persistence
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export interface LegacyHero {
   name: string
@@ -284,58 +395,125 @@ export interface LegacyHero {
   bestStat: StatKey
   bestTier: number
   power: number
-  corrupted: boolean
+  /** Became the next run's Final Boss (Fallen Hero) */
+  darkRuler: boolean
   consumed?: boolean
 }
 
 export interface LegacyData {
   heroes: LegacyHero[]
+  /** Keepsakes a Special Pet hid in a past life */
   lostPetItems: string[]
+  /** Gear left behind by companions who fell in past lives */
+  lostCompanionGear: string[]
+  pastCompanions: { defId: string; name: string }[]
+  /** Items carried over by the Reincarnation Die */
+  carryover: string[]
   liberator: boolean
+  synthesisUnlocked: boolean
+  titles: string[]
 }
 
 export interface CompendiumData {
   items: string[]
   enemies: string[]
   endings: EndingId[]
+  eras: EraId[]
 }
 
-// ─── Run state ─────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// Run state
+// ═══════════════════════════════════════════════════════════════════════════════
 
-export type Phase = 'tutorial' | 'hub' | 'entry' | 'explore' | 'combat' | 'offer' | 'bossIntro' | 'ending'
+export type Phase = 'tutorial' | 'hub' | 'entry' | 'explore' | 'combat' | 'offer' | 'bossIntro' | 'throne' | 'carryover' | 'ending'
+
+export interface Route {
+  id: string
+  name: string
+  icon: string
+  desc: string
+  danger: number
+}
 
 export interface DungeonRun {
   id: string
   step: number
   maxSteps: number
-  revealed: boolean
+  danger: number
   secretUnlocked: boolean
+  modifier: DungeonModifier | null
   entryDice: number[] | null
-  containers: Record<string, ContainerInstance>
-  looted: string[]
+  room: RoomObject[]
+  dice: HybridDie[] | null
+  companionDie: HybridDie | null
+  swapUsed: boolean
+  pushUsed: boolean
+  synergy: Synergy | null
   cards: EncounterCard[] | null
+  routes: Route[] | null
   lastResult: { card: EncounterCard; check: CheckResult; lines: string[] } | null
-  scoutBoost: boolean
+  lootBoost: boolean
+  /** Node flow: roll the hybrid dice → read the synergy → pick a card → loot the room */
+  stage: 'roll' | 'dice' | 'cards' | 'result'
+  /** Stage 1 synergy multipliers for this node */
+  mults: { xp: number; coins: number; combat: number }
+  /** Route chosen at the last fork */
+  route: Route | null
+  /** Containers opened in the current room */
+  opened: Record<string, ContainerInstance>
+  /** Nodes fully resolved in this dungeon (early extraction unlocks after 5) */
+  nodesCleared: number
+}
+
+export interface Merchant {
+  stock: { item: ItemInstance; price: number }[]
+}
+
+export interface RollOff {
+  companion: string
+  wanted: Route
+  chosen: Route
+  hero: number | null
+  ally: number | null
 }
 
 export interface GameState {
   hero: Hero
   inventory: Slots
   equipment: Equipment
+  relics: Slots
   shards: number
+  coins: number
   party: CompanionState[]
+  partyCap: number
   pet: PetState | null
+  perks: PerkId[]
   runsLeft: number
   phase: Phase
   dungeon: DungeonRun | null
   combat: CombatState | null
   openContainer: ContainerInstance | null
-  /** Corpse grids waiting to be opened after a fight */
+  /** Corpse / container grids queued to open after a fight */
   lootQueue: ContainerInstance[]
+  /** Zero-loss overflow: unfinished containers stay retrievable for the whole life */
+  leftBehind: ContainerInstance[]
+  merchant: Merchant | null
+  perkChoices: Perk[] | null
+  rollOff: RollOff | null
   log: string[]
   offerSeen: boolean
+  /** Accepted the villain's offer — the world you see is a psychic illusion */
+  brainwashed: boolean
   cleansedCurse: boolean
+  synthesisUnlocked: boolean
   pendingCombatBuff: boolean
   ending: EndingId | null
+  carry: { allowed: number; die: number; picked: string[] } | null
   lastDice: number[]
+  /** Life rerolls that produced this hero (anti-reroll crack level) */
+  rerolls: number
+  /** Enemies slain this life — revealed under their true names in the Villain's Side ending */
+  kills: string[]
+  /** Throne choice result shown after the boss falls */
+  bossDefeated: boolean
 }
