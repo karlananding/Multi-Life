@@ -166,6 +166,8 @@ export interface RoomObject {
   /** Fixed loot (tutorial) – item ids per slot */
   fixed?: (string | null)[]
   container: ContainerInstance | null
+  /** Field Forensics: a Scout critical success floors this container's loot at Rare */
+  minRare?: boolean
 }
 
 export interface ObjectTemplate {
@@ -292,6 +294,15 @@ export interface EnemyDef {
 
 export type CompanionTrait = 'lucky' | 'reckless' | 'loud' | 'jinx' | 'steady' | 'dicer'
 
+/** Relic-style companion ability: 1 unique passive + 1 TRPG quirk, scaled by companion rarity. */
+export type CompanionAbility =
+  | 'porter' | 'scrapper' // Common
+  | 'chef' | 'flipper' // Rare
+  | 'forensics' | 'igniter' // Epic
+  | 'gambler' | 'extractor' // Unique
+  | 'assassin' | 'amplifier' // Legendary
+  | 'fate' | 'transmuter' // Mythic
+
 export interface CompanionDef {
   id: string
   name: string
@@ -317,9 +328,11 @@ export interface CompanionState {
   sprite: SpriteDef
   pouch: Slots
   homage: boolean
-  /** Companion rarity sets how many body slots are unlocked (C/R 1 · U 2 · L 3 · M 4) */
+  /** Companion rarity picks which tier of passive ability they bring */
   rarity: Rarity
-  gear: Partial<Record<EquipSlot, ItemInstance | null>>
+  ability: CompanionAbility
+  /** Legacy (PR 1 prototype): companion gear slots — migrated back to the bag on load */
+  gear?: Partial<Record<EquipSlot, ItemInstance | null>>
 }
 
 export interface PetState {
@@ -394,6 +407,10 @@ export interface CombatState {
   reviveUsed: boolean
   kind: 'normal' | 'elite' | 'guardian' | 'boss'
   startedAt: number
+  /** Coin Flipper: free Miss reroll used this combat */
+  flipUsed?: boolean
+  /** Chain Amplifier overload: lock one die as Miss next turn */
+  lockMiss?: boolean
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -476,6 +493,8 @@ export interface DungeonRun {
   nodesCleared: number
   /** Dice rerolls left this expedition (3 max; Unique+ potions restore them) */
   rerollsLeft: number
+  /** Street Gambler: the free ±1 pip nudge has been spent this dungeon */
+  nudgeUsed?: boolean
 }
 
 export interface Merchant {

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
-import type { EquipSlot, GameState } from '../types/game'
+import type { GameState } from '../types/game'
 import type { Bound } from '../game/bind'
-import { COMPANION_SLOT_ORDER, TRAIT_META, companionStats, defOf, spriteLayers, unlockedSlots } from '../game/rules'
+import { ABILITY_META, TRAIT_META, spriteLayers } from '../game/rules'
 import { PET_SPRITE } from '../data/modernData'
 import { ELEMENT_META } from '../utils/engine'
-import { COMPANION_DIE, RARITY_STYLE, SLOT_ICON } from '../utils/ui'
+import { COMPANION_DIE, RARITY_STYLE } from '../utils/ui'
 import { endDrag, readDrag, startDrag, useDrag } from '../utils/stores'
 import { Bar, ItemSlot } from './common'
 import PixelDie from './PixelDie'
@@ -63,80 +63,39 @@ export default function InspectorModal({ g, act, target, onClose }: { g: GameSta
 
   const m = g.party[target]
   if (!m) return null
-  const st = companionStats(m)
-  const open = unlockedSlots(m)
+  const ab = ABILITY_META[m.ability]
   const rs = RARITY_STYLE[m.rarity ?? 'common']
-  const fits = (idx: number, slot: EquipSlot) => defOf(g.inventory[idx])?.category === slot && open.includes(slot)
-  const validFor = (slot: EquipSlot) => drag?.from === 'inv' && fits(drag.idx, slot)
+  const em = ELEMENT_META[m.element]
   return shell(
     <div className="flex gap-5">
-      <div className={`flex w-48 shrink-0 flex-col items-center gap-2 rounded-lg border-2 bg-slate-950 p-3 ${rs.border}`}>
+      <div className={`flex w-52 shrink-0 flex-col items-center gap-2 rounded-lg border-2 bg-slate-950 p-3 ${rs.border}`} style={{ boxShadow: `0 0 18px ${rs.hex}55` }}>
         <div className="flex h-[128px] items-end"><SheetSprite sheet={m.sprite.sheet} scale={2} fallback={<PixelSprite layers={spriteLayers(m.sprite)} scale={6} />} /></div>
         <div className="text-center text-lg font-black leading-tight">{m.name}</div>
         <div className="text-center text-xs text-slate-400">{m.title}</div>
-        <span className={`rounded px-2 text-xs font-bold uppercase ${rs.text} ${rs.bg}`}>{rs.label}{m.homage ? ' · Legacy hero' : ''}</span>
-        <div className="w-full"><Bar label="HP" v={m.hp} max={st.maxHp} cls="bg-emerald-500" /></div>
-        <div className="flex flex-col items-center gap-1">
-          <PixelDie value={6} size={64} tint={st.element} />
-          <span className="text-[11px] text-slate-400">{ELEMENT_META[st.element].icon} {st.element} die · {COMPANION_DIE[st.element].ring.replace('ring-', '')}</span>
-        </div>
+        <span className={`rounded px-2 text-xs font-bold uppercase ${rs.text} ${rs.bg}`}>{rs.label}{m.homage ? ' · Legend' : ''}</span>
+        <div className="w-full"><Bar label="HP" v={m.hp} max={m.maxHp} cls="bg-emerald-500" /></div>
       </div>
       <div className="flex-1 space-y-3 text-sm">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded border border-slate-700 bg-slate-950 p-2"><div className="text-xs text-slate-400">ATK</div><div className="text-2xl font-black text-rose-300">{st.atk}</div></div>
-          <div className="rounded border border-slate-700 bg-slate-950 p-2"><div className="text-xs text-slate-400">ARMOR</div><div className="text-2xl font-black text-sky-300">{st.armor}</div></div>
-          <div className="rounded border border-slate-700 bg-slate-950 p-2"><div className="text-xs text-slate-400">MAX HP</div><div className="text-2xl font-black text-emerald-300">{st.maxHp}</div></div>
-        </div>
-        <div>
-          <div className="mb-1 font-bold uppercase text-slate-400">Traits & Curses</div>
-          <div className="rounded border border-slate-800 bg-slate-950 p-2"><b>{TRAIT_META[m.trait].icon} {m.trait}</b> — <span className="text-slate-300">{TRAIT_META[m.trait].desc}</span></div>
-          <div className="mt-1 text-xs text-slate-500">Curses: none</div>
-          <div className="mt-1 text-xs text-slate-400">Combat: follow-up attacks on your chains, shields, heals and stuns (scales with ATK/ARMOR).</div>
-        </div>
-        <div>
-          <div className="mb-1 font-bold uppercase text-slate-400">Equipment — {open.length} of 4 slots unlocked ({rs.label})</div>
-          <div className="flex gap-2">
-            {COMPANION_SLOT_ORDER.map((slot) => {
-              const locked = !open.includes(slot)
-              const it = m.gear?.[slot] ?? null
-              return locked ? (
-                <div key={slot} title={`Locked — ${slot} unlocks at a higher companion rarity`} className="relative flex h-16 w-16 flex-col items-center justify-center rounded border-2 border-slate-800 bg-slate-950/80">
-                  <span className="text-2xl opacity-15 grayscale">{SLOT_ICON[slot]}</span>
-                  <span className="absolute text-xl">🔒</span>
-                  <span className="absolute bottom-0.5 text-[9px] uppercase text-slate-600">{slot}</span>
-                </div>
-              ) : (
-                <div key={slot} className="flex flex-col items-center">
-                  <ItemSlot it={it} label={slot} icon={SLOT_ICON[slot]} size="h-16 w-16" onClick={() => it && act.unequipCompanion(target, slot)}
-                    ring={validFor(slot) ? 'drop-ok' : ''}
-                    drag={{
-                      onStart: (e) => startDrag(e, { from: 'cgear', member: target, slot }), onEnd: endDrag,
-                      onOver: (e) => e.preventDefault(),
-                      onDrop: (e) => { const s = readDrag(e); if (s?.from === 'inv') act.equipCompanion(target, s.idx); endDrag() },
-                    }} />
-                  <span className="text-[10px] uppercase text-slate-500">{slot}</span>
-                </div>
-              )
-            })}
+        <div className={`rounded-lg border-[3px] bg-slate-950 p-3 ${rs.border}`} style={{ boxShadow: `0 0 16px ${rs.hex}66` }}>
+          <div className="flex items-center gap-2">
+            <span className="text-4xl">{ab.icon}</span>
+            <div><div className={`text-lg font-black ${rs.text}`}>{ab.role}</div><div className="text-[11px] uppercase text-slate-500">{rs.label} passive · relic-style</div></div>
           </div>
-          <div className="mt-1 text-xs text-slate-500">One item per slot type (e.g. 1 Weapon + 1 Armor, never 2 Weapons). Click or drag a bag item to equip · click gear to unequip.</div>
+          <div className="mt-2 text-base text-slate-100">{ab.passive}</div>
         </div>
-        <div>
-          <div className="mb-1 font-bold uppercase text-slate-400">Your bag</div>
-          <div className="grid grid-cols-8 gap-1">
-            {g.inventory.map((it, i) => {
-              const cat = defOf(it)?.category as EquipSlot | undefined
-              const ok = !!cat && open.includes(cat)
-              return <ItemSlot key={i} it={it} size="h-11 w-11" onClick={() => ok && act.equipCompanion(target, i)} onDouble={() => ok && act.equipCompanion(target, i)}
-                ring={it ? (ok ? 'ring-2 ring-emerald-400' : 'opacity-40') : ''}
-                drag={{
-                  onStart: (e) => startDrag(e, { from: 'inv', idx: i }), onEnd: endDrag,
-                  onOver: (e) => { if (drag?.from === 'cgear') e.preventDefault() },
-                  onDrop: (e) => { const s = readDrag(e); if (s?.from === 'cgear') act.unequipCompanion(s.member, s.slot); endDrag() },
-                }} />
-            })}
+        <div className="rounded-lg border-2 border-dashed border-orange-700 bg-orange-950/30 p-3">
+          <div className="text-xs font-bold uppercase text-orange-300">🎲 Quirk / side-effect</div>
+          <div className="mt-1 text-slate-200">{ab.quirk}</div>
+        </div>
+        <div className="flex items-center gap-4 rounded-lg border border-slate-800 bg-slate-950 p-3">
+          <PixelDie value={6} size={64} tint={m.element} />
+          <div>
+            <div className="text-xs font-bold uppercase text-slate-400">Die style</div>
+            <div className={em.color}>{em.icon} {m.element} palette · {COMPANION_DIE[m.element].ring.replace('ring-', '')} rim</div>
+            <div className="text-xs text-slate-500">Rolled each room as the swappable companion die.</div>
           </div>
         </div>
+        <div className="text-xs text-slate-400">Personality: <b>{TRAIT_META[m.trait].icon} {m.trait}</b> (sways route votes and roll-offs). Companions don't attack each turn — their power is the passive above.</div>
         <div>
           <div className="mb-1 font-bold uppercase text-slate-400">Pouch (carried items)</div>
           <div className="flex gap-1">

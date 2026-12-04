@@ -17,7 +17,7 @@ function OddsLine({ table, luck }: { table: 'standard' | 'highRarity' | 'secret'
   const t = adjustedTable(table, luck)
   return (
     <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
-      <span className="text-slate-500">Drop odds (LUK ×{luck.toFixed(2)}, cap 2.5):</span>
+      <span className="text-slate-500">Drop odds (LUCK ×{luck.toFixed(2)}, 1.0× at F → 3.2× cap at S+):</span>
       {RARITIES.map((r) => <span key={r} className={RARITY_STYLE[r].text}>{RARITY_STYLE[r].label} {pct(Math.round(t[r] * 10) / 10)}</span>)}
     </div>
   )
@@ -80,7 +80,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
         <div className="flex-1 text-base text-slate-300">
           <p>Roll 3D6 at the threshold — the total sets this dungeon's modifier. <b className="text-fuchsia-300">6-6-6</b> also opens a hidden Secret Room vault (Mythic 10%).</p>
           <div className="mt-1 flex flex-wrap gap-2 text-xs">{MODIFIERS.map((m) => <span key={m.mod.id} className={`rounded px-1.5 py-0.5 ${run.modifier?.id === m.mod.id ? 'bg-cyan-700' : 'bg-slate-800'}`}>{m.min}–{m.max}: {m.mod.icon} {m.mod.name}</span>)}</div>
-          <OddsLine table={dungeon.highRisk ? 'highRarity' : 'standard'} luck={dv.luckMult} />
+          <OddsLine table={dungeon.highRisk ? 'highRarity' : 'standard'} luck={dv.luckMult} />{dungeon.highRisk && <div className="text-xs text-red-300">HIGH RISK: every container and corpse here rolls on the High-Rarity table.</div>}
           <div className="text-sm text-slate-500">{run.maxSteps} rooms, then the guardian. Early extraction unlocks after room 4. Rerolls this dungeon: {run.rerollsLeft}/3.</div>
         </div>
         <div className="flex shrink-0 flex-col gap-2">

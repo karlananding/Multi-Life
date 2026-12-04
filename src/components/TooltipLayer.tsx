@@ -39,7 +39,7 @@ export default function TooltipLayer({ g }: { g: GameState }) {
       {effects.map((e) => <div key={e} className="mt-0.5 text-xs text-slate-300">{e}</div>)}
       <div className="mt-1.5 space-y-0.5 border-t border-slate-800 pt-1 text-xs">
         <div className="text-fuchsia-300">⚗️ {synth}</div>
-        <div className="text-yellow-300">🪙 Sells for {sellPrice(d)} · scraps for {scrapValue(d)}</div>
+        <div className="text-yellow-300">🪙 Sells for {sellPrice(d)} · scraps for {scrapValue(d, g)}</div>
       </div>
     </div>
   )

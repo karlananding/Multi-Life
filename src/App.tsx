@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GameState } from './types/game'
 import { SEED, sfx, uid } from './utils/engine'
-import { type Fx, defOf, derive, safeCreateLife } from './game/rules'
+import { type Fx, defOf, derive, safeCreateLife, syncParty } from './game/rules'
 import { bindActions } from './game/bind'
 import { KEY, emptyLegacy, loadRerolls, saveComp, saveLegacy, saveRerolls } from './game/persist'
 import { ERA_MAP, CURRENT_ERA } from './data/eras'
@@ -78,6 +78,7 @@ export default function App() {
     const d = structuredClone(current)
     const fx: Fx[] = []
     fn(d, fx)
+    syncParty(d)
     const x = derive(d)
     d.hero.hp = Math.min(d.hero.hp, x.maxHp)
     d.hero.mp = Math.max(0, Math.min(d.hero.mp, x.maxMp))

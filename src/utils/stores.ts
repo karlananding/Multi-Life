@@ -59,7 +59,6 @@ export type DragSrc =
   | { from: 'inv'; idx: number }
   | { from: 'equip'; slot: EquipSlot }
   | { from: 'relic'; idx: number }
-  | { from: 'cgear'; member: number; slot: EquipSlot }
 export const dragStore = createStore<DragSrc | null>(null)
 export const useDrag = () => useSyncExternalStore(dragStore.subscribe, dragStore.get)
 export function startDrag(e: { dataTransfer: DataTransfer }, src: DragSrc) {

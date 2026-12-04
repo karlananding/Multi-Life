@@ -2,7 +2,7 @@ import { type DragEvent, useState } from 'react'
 import type { EquipSlot, GameState, Rarity } from '../types/game'
 import type { Bound } from '../game/bind'
 import type { Derived } from '../game/rules'
-import { TRAIT_META, companionStats, defOf, firstFree, heroLayers, spriteLayers, unlockedSlots } from '../game/rules'
+import { ABILITY_META, defOf, firstFree, heroLayers, spriteLayers } from '../game/rules'
 import { STAT_KEYS } from '../game/persist'
 import { scrapValue, sellPrice } from '../game/actions'
 import { ELEMENT_META, effectiveGrade, effectivePower, gradeColor, gradeLabel, gradeOf, planSynthesis, rarityIndex, synthCompatible } from '../utils/engine'
@@ -78,7 +78,6 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
       clear()
     } else if (s.from === 'equip') act.unequipTo(s.slot, to)
     else if (s.from === 'relic') act.unequipRelicTo(s.idx, to)
-    else act.unequipCompanion(s.member, s.slot)
   }
   const dropOnBag = (e: DragEvent) => {
     e.preventDefault()
@@ -86,7 +85,6 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
     endDrag()
     if (s?.from === 'equip') act.unequip(s.slot)
     else if (s?.from === 'relic') act.unequipRelic(s.idx)
-    else if (s?.from === 'cgear') act.unequipCompanion(s.member, s.slot)
   }
 
   // ── Synthesis & scrap previews ─────────────────────────────────────────────
@@ -97,7 +95,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
   })
   const sets = [...groups.entries()].filter(([, v]) => v.length >= 2)
   const scrapList = g.inventory.map((it) => defOf(it)).filter((d) => d && rarityIndex(d.rarity) <= rarityIndex(scrapMax))
-  const scrapCoins = scrapList.reduce((s, d) => s + scrapValue(d!), 0)
+  const scrapCoins = scrapList.reduce((s, d) => s + scrapValue(d!, g), 0)
 
   return (
     <aside className="flex w-[23%] min-w-[270px] max-w-[360px] shrink-0 flex-col gap-2 overflow-y-auto border-r border-slate-800 bg-slate-900/60 p-2 text-sm">
@@ -192,20 +190,18 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
 
       {/* Party & pet (click to inspect, drop items to equip) */}
       <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
-        <div className="mb-1 text-xs font-bold uppercase text-slate-400">Party ({g.party.length}/{g.partyCap}) & Pet <span className="font-normal normal-case text-slate-600">— click to inspect</span></div>
+        <div className="mb-1 text-xs font-bold uppercase text-slate-400">Party ({g.party.length}/{g.partyCap}) & Pet <span className="font-normal normal-case text-slate-600">— click to inspect passives</span></div>
         <div className="flex flex-wrap gap-1">
           {g.party.map((m, i) => {
-            const st = companionStats(m)
-            const ok = drag?.from === 'inv' && !!dragCat && unlockedSlots(m).includes(dragCat as EquipSlot)
+            const ab = ABILITY_META[m.ability]
             return (
-              <button key={m.defId} onClick={() => setInspect(i)} onDragOver={(e) => ok && e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); const s = readDrag(e); endDrag(); if (s?.from === 'inv') act.equipCompanion(i, s.idx) }}
-                className={`flex w-[76px] flex-col items-center rounded border-2 p-1 hover:bg-slate-800 ${RARITY_STYLE[m.rarity ?? 'common'].border} ${ok ? 'drop-ok' : ''}`}
-                title={`${m.name} — ${m.title}\n${TRAIT_META[m.trait].icon} ${m.trait}: ${TRAIT_META[m.trait].desc}\nATK ${st.atk} · ARMOR ${st.armor} · ${st.element}`}>
+              <button key={m.defId} onClick={() => setInspect(i)}
+                className={`flex w-[76px] flex-col items-center rounded border-2 p-1 hover:bg-slate-800 ${RARITY_STYLE[m.rarity ?? 'common'].border}`}
+                title={`${m.name} — ${RARITY_STYLE[m.rarity].label} ${ab?.role ?? ''}\n${ab?.icon} ${ab?.passive}\nQuirk: ${ab?.quirk}`}>
                 <div className="flex h-[34px] items-start overflow-hidden"><SheetSprite sheet={m.sprite.sheet} scale={1} fallback={<PixelSprite layers={spriteLayers(m.sprite)} scale={2} />} /></div>
-                <div className="w-full truncate text-center text-[11px]">{ELEMENT_META[m.element].icon}{TRAIT_META[m.trait].icon} {m.name.split(' ')[0]}</div>
-                <Bar v={m.hp} max={st.maxHp} cls="bg-emerald-500" thin />
-                <div className="mt-0.5 flex gap-0.5 text-xs">{unlockedSlots(m).map((s) => <span key={s} className={m.gear?.[s] ? '' : 'opacity-25 grayscale'}>{m.gear?.[s] ? ITEM_MAP[m.gear[s]!.defId].icon : SLOT_ICON[s]}</span>)}</div>
+                <div className="w-full truncate text-center text-[11px]">{ab?.icon} {m.name.split(' ')[0]}</div>
+                <Bar v={m.hp} max={m.maxHp} cls="bg-emerald-500" thin />
+                <div className={`mt-0.5 w-full truncate text-center text-[9px] uppercase ${RARITY_STYLE[m.rarity].text}`}>{ab?.role}</div>
               </button>
             )
           })}
@@ -257,7 +253,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
               {EQUIPPABLE.includes(selDef.category) && <Btn onClick={() => { act.equipInv(sel); clear() }} cls="bg-emerald-700">Equip</Btn>}
               {selDef.category === 'consumable' && <Btn onClick={() => { act.useInv(sel); clear() }} cls="bg-pink-700">Use</Btn>}
               {shopOpen && <Btn onClick={() => { act.sellItem(sel); clear() }} cls="bg-yellow-700">Sell {sellPrice(selDef)}🪙</Btn>}
-              <Btn onClick={() => { act.scrapInv(sel); clear() }} cls="bg-orange-800">Scrap +{scrapValue(selDef)}🪙</Btn>
+              <Btn onClick={() => { act.scrapInv(sel); clear() }} cls="bg-orange-800">Scrap +{scrapValue(selDef, g)}🪙</Btn>
               <Btn onClick={() => { act.dropInv(sel); clear() }} cls="bg-slate-700">Drop</Btn>
               {g.party.map((m, i) => firstFree(m.pouch) >= 0 && <Btn key={m.defId} onClick={() => { act.giveTo(sel, i); clear() }} cls="bg-indigo-800">→ {m.name.split(' ')[0]}</Btn>)}
               {g.pet?.alive && !g.pet.carry && <Btn onClick={() => { act.giveTo(sel, 'pet'); clear() }} cls="bg-amber-800">→ 🐕</Btn>}

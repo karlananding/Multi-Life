@@ -3,7 +3,7 @@ import type {
   ItemInstance, OutcomeTier, Rarity, Route, StatKey,
 } from '../types/game'
 import {
-  ELEMENT_META, OUTCOME_COLOR, OUTCOME_LABEL, SYMBOL_META, critMultiplier, effectivePower, elementReaction, evaluateSymbols,
+  ELEMENTS, ELEMENT_META, FACE_META, OUTCOME_COLOR, OUTCOME_LABEL, SYMBOL_META, critMultiplier, effectivePower, elementReaction, evaluateSymbols,
   groupFaces, groupMultiplier, makeItem, planSynthesis, rarityAt, rarityIndex, rng, rollCardRarity, rollEntry, rollFace, rollHybrid,
   rollItemOfRarity, rollRarity, rollRarityCapped, rollSynthesis, resolveCheck, sfx, stagePips, synthCompatible,
 } from '../utils/engine'
@@ -12,7 +12,7 @@ import {
 } from '../data/modernData'
 import { RARITY_STYLE } from '../utils/ui'
 import {
-  type Fx, BLESSING_CHANCE, CONTAINER_POOL, POCKET, PARTY_MAX, addObject, clearTempCurses, companionStats, tickCurses, unlockedSlots, addToBag, addXp, adoptPet, applyConsumable, bless, cleanseDeep, buildCombat, companionFalls,
+  type Fx, BLESSING_CHANCE, CONTAINER_POOL, PARTY_MAX, addObject, clearTempCurses, tickCurses, withAbility, bagCap, addToBag, addXp, adoptPet, applyConsumable, bless, cleanseDeep, buildCombat, companionFalls,
   curse, defOf, derive, descendantOf, firstFree, genContainer, genRoom, giveItem, hasPerk, holdingContainer, injure, killPet,
   lightObjects, log, makeRun, pad, recruit, statUp,
 } from './rules'
@@ -93,15 +93,17 @@ function rollNodeDice(d: D, fx: Fx[]) {
   const run = d.dungeon
   if (!run || run.stage !== 'roll' || run.step >= run.maxSteps) return
   const x = derive(d)
-  const dicer = d.party.some((m) => m.trait === 'dicer' && m.hp > 0)
-  const dicerM = d.party.find((m) => m.trait === 'dicer' && m.hp > 0)
-  run.dice = Array.from({ length: x.diceCount }, (_, i) => (i < 3 ? rollHybrid('hero') : dicer ? { ...rollHybrid('companion'), tint: dicerM?.element } : rollHybrid('relic')))
-  const ally = d.party.find((m) => m.hp > 0 && m.trait !== 'dicer')
+  run.dice = Array.from({ length: x.diceCount }, (_, i) => (i < 3 ? rollHybrid('hero') : rollHybrid('relic')))
+  const ally = d.party.find((m) => m.hp > 0)
   run.companionDie = ally ? { ...rollHybrid('companion'), tint: ally.element } : null
-  const jinx = d.party.find((m) => m.trait === 'jinx' && m.hp > 0)
-  if (jinx && rng.chance(0.2)) {
-    const die = rng.pick(run.dice)
-    if (die.pip > 1) { die.pip -= 1; log(d, `🐈‍⬛ ${jinx.name} sneezes on your dice — one pip drops to ${die.pip}.`) }
+  // Fate Manipulator: doubles the natural 222–666 triple odds (5/216) on the three stage-2 pips
+  const fate = withAbility(d, 'fate')
+  const top = [...run.dice].sort((a, b) => b.pip - a.pip).slice(0, 3)
+  if (fate && !(top[0].pip === top[1].pip && top[1].pip === top[2].pip) && rng.chance(5 / 211)) {
+    const v = rng.int(2, 6)
+    run.dice.slice(0, 3).forEach((die) => { die.pip = v })
+    run.dice.slice(3).forEach((die) => { die.pip = Math.min(die.pip, v) })
+    log(d, `🌌 ${fate.name} bends fate — the dice settle on ${v}-${v}-${v}!`)
   }
   run.synergy = evaluateSymbols(run.dice)
   run.stage = 'dice'
@@ -123,6 +125,23 @@ function swapCompanionDie(d: D, _fx: Fx[], idx: number) {
   d.lastDice = stagePips(run.dice)
   sfx.click()
   log(d, `🔁 Swapped in your companion's ${SYMBOL_META[run.dice[idx].symbol].icon}${run.dice[idx].pip}.`)
+}
+
+/** Street Gambler: one free ±1 pip nudge per dungeon (20% caught cheating → temporary curse). */
+function nudgePip(d: D, _fx: Fx[], idx: number, delta: 1 | -1) {
+  const run = d.dungeon
+  const g = withAbility(d, 'gambler')
+  const die = run?.dice?.[idx]
+  if (!run || !g || run.nudgeUsed || run.stage !== 'dice' || !die) return
+  const v = die.pip + delta
+  if (v < 1 || v > 6) return
+  die.pip = v
+  run.nudgeUsed = true
+  run.synergy = evaluateSymbols(run.dice!)
+  d.lastDice = stagePips(run.dice!)
+  log(d, `🎰 ${g.name} nudges a die to ${v}.`)
+  if (rng.chance(0.2)) log(d, `🎰 Caught cheating! ${curse(d, 'random')} is temporarily cursed.`)
+  sfx.click()
 }
 
 /** Push your luck: reroll every die (spends 1 of the 3 expedition rerolls) — two or more 💀 springs a trap. */
@@ -272,11 +291,14 @@ function chooseCard(d: D, fx: Fx[], idx: number) {
     fx.push({ kind: 'jackpot', text: '✦ 6 6 6 ✦', sub: 'CRITICAL SUCCESS — rewards doubled' })
     sfx.jackpot()
   } else if (t === 1) {
-    const dmg = Math.round(x.maxHp * 0.2)
+    const doom = withAbility(d, 'fate')
+    if (doom) lines.push(`🌌 ${doom.name}'s meddling doubles the penalty`)
+    const dmg = Math.round(x.maxHp * 0.2 * (doom ? 2 : 1))
     d.hero.hp = Math.max(1, d.hero.hp - dmg)
     lines.push(`☠ Severe injury −${dmg} HP`)
     const inj = injure(d)
     if (inj) lines.push(inj)
+    if (doom) { const inj2 = injure(d); if (inj2) lines.push(inj2) }
     if (rng.chance(0.5)) lines.push(`${curse(d, 'random', true)} deep-cursed`)
     else if (!fight) { fight = 'elite'; lines.push('Ambushed by an elite!') }
     fx.push({ kind: 'shake', big: true })
@@ -316,6 +338,11 @@ function applyEffects(d: D, fx: Fx[], effects: Effect[], lines: string[], mult: 
         const n = (tier === 'critSuccess' ? 3 : tier === 'success' ? 2 : 1) + (hasPerk(d, 'treasureHunter') ? 1 : 0)
         const lit = lightObjects(d, n)
         lines.push(lit ? `🔦 ${lit} hidden container${lit > 1 ? 's' : ''} lit up` : 'Nothing else hides here')
+        const fo = withAbility(d, 'forensics')
+        if (fo && tier === 'critSuccess') {
+          run.room.forEach((o) => { if (!o.container && !o.fixed) o.minRare = true })
+          lines.push(`🔬 ${fo.name} profiles the room: unopened containers are Rare+`)
+        }
         break
       }
       case 'spawn': addObject(d, e.container, true); lines.push(`Found a ${e.container === 'rareSafe' ? 'Rare Safe' : e.container}!`); break
@@ -434,11 +461,40 @@ function nodeEvents(d: D) {
       log(d, `🐕 ${pet.name} buried the ${ITEM_MAP[id].name} somewhere… perhaps a future life will dig it up.`)
     }
   }
-  for (const m of d.party) {
-    if (m.hp <= 0) continue
-    if (m.trait === 'lucky' && rng.chance(0.25) && lightObjects(d, 1)) log(d, `🍀 ${m.name} spots a hidden container!`)
-    if (m.trait === 'reckless' && rng.chance(0.1)) { const v = Math.round(derive(d).maxHp * 0.06); d.hero.hp = Math.max(1, d.hero.hp - v); m.hp = Math.max(1, m.hp - v); log(d, `💥 ${m.name} recklessly triggers a trap! −${v} HP`) }
-    if (m.trait === 'jinx' && rng.chance(0.05)) { const v = Math.round(derive(d).maxHp * 0.1); d.hero.hp = Math.max(1, d.hero.hp - v); log(d, `🐈‍⬛ ${m.name}'s bad omen: −${v} HP.`) }
+  companionRoomEvents(d)
+}
+
+/** Per-room companion passives and quirks (Porter, Scrap Collector, Street Chef). */
+function companionRoomEvents(d: D) {
+  const run = d.dungeon!
+  const porter = withAbility(d, 'porter')
+  if (porter && rng.chance(0.1)) {
+    const held = d.inventory.map((it, i) => (it ? i : -1)).filter((i) => i >= 0)
+    if (held.length) {
+      const i = rng.pick(held)
+      const it = d.inventory[i]!
+      d.inventory[i] = null
+      addObject(d, 'bag', true, `${porter.name.split(' ')[0]}'s Dropped Pack`, holdingContainer([it], `${porter.name.split(' ')[0]}'s Dropped Pack`))
+      log(d, `📦 ${porter.name} fumbles the ${ITEM_MAP[it.defId].name} — it's lying in this room, pick it up.`)
+    }
+  }
+  const scrapper = withAbility(d, 'scrapper')
+  if (scrapper && rng.chance(0.12)) {
+    const f = firstFree(d.inventory)
+    if (f >= 0) { d.inventory[f] = makeItem('junk'); log(d, `🔩 ${scrapper.name} stuffs some Shiny Junk in your bag. Thanks…?`) }
+  }
+  const chef = withAbility(d, 'chef')
+  if (chef && run.nodesCleared > 0 && run.nodesCleared % 3 === 0) {
+    if (rng.chance(0.15)) {
+      const v = Math.round(derive(d).maxHp * 0.06)
+      d.hero.hp = Math.max(1, d.hero.hp - v)
+      log(d, `🍳 ${chef.name} burns the food — minor burn, −${v} HP.`)
+    } else {
+      const dish = rollItemOfRarity(DISHES, rarityAt(Math.min(1, rarityIndex(rollRarity('standard', derive(d).luckMult)))))
+      markSeen('items', dish.id)
+      giveItem(d, makeItem(dish.id), 'chef')
+      log(d, `🍳 ${chef.name} cooks ${dish.icon} ${dish.name} for the road.`)
+    }
   }
 }
 
@@ -469,12 +525,6 @@ function nextNode(d: D, fx: Fx[]) {
     run.room = genRoom(d)
     if (run.step === 3 && run.step < run.maxSteps - 1) run.routes = rng.shuffle(ROUTES)
     nodeEvents(d)
-    const loud = d.party.find((m) => m.trait === 'loud' && m.hp > 0)
-    if (loud && rng.chance(0.12) && !run.routes) {
-      log(d, `🤧 ${loud.name} coughs loudly — enemies heard that!`)
-      run.stage = 'result'
-      startCombat(d, fx, 'normal')
-    }
   } else log(d, '🚪 The exit is in sight — but something guards it.')
   sfx.click()
 }
@@ -538,8 +588,8 @@ function choosePerk(d: D, _fx: Fx[], id: string) {
 /** Merchant base price; sell for 30%, scrap for 20%. */
 export const basePrice = (def: ItemDef) => BASE_PRICE[def.rarity]
 export const sellPrice = (def: ItemDef) => Math.max(1, Math.round(BASE_PRICE[def.rarity] * 0.3))
-export const scrapValue = (def: ItemDef) => Math.max(1, Math.round(BASE_PRICE[def.rarity] * 0.2))
-export const priceOf = (d: D, base: number) => Math.round(base * (d.merchant?.mult ?? 1) * (hasPerk(d, 'haggler') ? 0.7 : 1))
+export const scrapValue = (def: ItemDef, d?: Pick<D, 'party'>) => Math.max(1, Math.round(BASE_PRICE[def.rarity] * 0.2 * (d && d.party.some((m) => m.hp > 0 && m.ability === 'scrapper') ? 1.2 : 1)))
+export const priceOf = (d: D, base: number) => Math.round(base * (d.merchant?.mult ?? 1) * (hasPerk(d, 'haggler') ? 0.7 : 1) * (d.party.some((m) => m.hp > 0 && m.ability === 'transmuter') ? 2 : 1))
 
 /** 6 items, capped at Unique, standard odds renormalised. Prices unlock after the haggle roll. */
 function openMerchant(d: D, town: boolean) {
@@ -642,9 +692,24 @@ function completeRun(d: D, fx: Fx[], cleared: boolean) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function startCombat(d: D, fx: Fx[], kind: 'normal' | 'elite' | 'guardian' | 'boss', mimic = false) {
+  const assassin = withAbility(d, 'assassin')
+  if (assassin && kind === 'normal' && !mimic && rng.chance(0.15)) { kind = 'elite'; log(d, `🗡️ ${assassin.name}'s old enemies found you — an Elite fight!`) }
   d.combat = buildCombat(d, kind, { mimic })
   d.phase = 'combat'
   d.openContainer = null
+  const c = d.combat
+  const ig = withAbility(d, 'igniter')
+  if (ig) {
+    c.enemies.forEach((e) => { e.aura = rng.pick(ELEMENTS) })
+    log(d, `🔥 ${ig.name} primes the enemies with elements (${c.enemies.map((e) => ELEMENT_META[e.aura!].icon).join(' ')}) — set off a combo!`)
+    if (rng.chance(0.15)) { const v = Math.round(derive(d).maxHp * 0.05); d.hero.hp = Math.max(1, d.hero.hp - v); log(d, `🔥 …and singes you too (−${v} HP).`) }
+  }
+  const fl = withAbility(d, 'flipper')
+  if (fl && rng.chance(0.15)) {
+    log(d, `🪙 ${fl.name}'s coin clinks on the floor — the enemy strikes first!`)
+    enemyPhase(d, fx)
+    if (!d.combat || d.phase !== 'combat') return
+  }
   startTurn(d, fx)
 }
 
@@ -654,6 +719,14 @@ function startTurn(d: D, fx: Fx[]) {
   const c = d.combat!
   c.turn += 1
   c.dice = Array.from({ length: combatDiceCount(d) }, () => ({ face: rollFace(hasPerk(d, 'sharpEyes')), held: false }))
+  if (c.lockMiss) { c.lockMiss = false; c.dice[0] = { face: 'miss', held: true }; log(d, '📶 Overload! One die is locked as [Miss] this turn.') }
+  const fl = withAbility(d, 'flipper')
+  const miss = c.dice.findIndex((x) => x.face === 'miss' && !x.held)
+  if (fl && !c.flipUsed && miss >= 0) {
+    c.flipUsed = true
+    c.dice[miss] = { face: rollFace(hasPerk(d, 'sharpEyes')), held: false }
+    log(d, `🪙 ${fl.name} flips your [Miss] die → ${FACE_META[c.dice[miss].face].icon}.`)
+  }
   c.rerollsLeft = d.dungeon?.rerollsLeft ?? 0
   c.rolled = true
   fx.push({ kind: 'dice' })
@@ -723,10 +796,13 @@ function executeTurn(d: D, fx: Fx[]) {
   const groups = groupFaces(c.dice.map((z) => z.face))
   const boost = x.relics.has('comboBoost')
   const artist = hasPerk(d, 'comboArtist')
-  const gm = (n: number) => n * groupMultiplier(n + (boost && n >= 2 ? 1 : 0), artist)
+  const amp = withAbility(d, 'amplifier')
+  const gm = (n: number) => n * (groupMultiplier(n + (boost && n >= 2 ? 1 : 0), artist) + (amp && n >= 2 ? 1 : 0))
   const crits = groups.get('crit') ?? 0
   let cm = critMultiplier(crits)
   if (c.preemptiveCrit) { cm = Math.max(2, cm * 2); c.preemptiveCrit = false }
+  // Retired Assassin: critical hits deal ×1.5 final damage
+  if (cm > 1 && withAbility(d, 'assassin')) cm *= 1.5
   const dmgMult = (c.awakened ? 1.5 : 1) * (hasPerk(d, 'berserker') && d.hero.hp < x.maxHp * 0.5 ? 1.5 : 1)
   let bestMult = cm
   let dealt = 0
@@ -774,30 +850,9 @@ function executeTurn(d: D, fx: Fx[]) {
   const ls = (x.relics.has('lifesteal') ? 0.15 : 0) + (hasPerk(d, 'vampire') ? 0.1 : 0)
   if (ls && dealt) d.hero.hp = Math.min(x.maxHp, d.hero.hp + Math.round(dealt * ls))
   if (checkVictory(d, fx)) return
-  // Companion assists: follow-up attacks, shields and utility skills
+  // Chain Amplifier overload: a big chain may lock one die as [Miss] next turn
+  if (amp && bestMult >= 4 && rng.chance(0.25)) c.lockMiss = true
   const runsDone = 5 - d.runsLeft
-  for (const m of d.party) {
-    if (m.hp <= 0) continue
-    const alive = c.enemies.map((_, i) => i).filter((i) => c.enemies[i].hp > 0)
-    if (!alive.length) break
-    const st = companionStats(m)
-    const t = alive.includes(c.target) ? c.target : rng.pick(alive)
-    const power = st.atk * (1 + 0.2 * runsDone)
-    const r = rng.next()
-    if (bestMult >= 2) {
-      hitEnemy(d, fx, t, power * 1.3, { who: `↪️ ${m.name} follow-up ${ELEMENT_META[st.element].icon}`, element: st.element })
-    } else if (r < 0.55) {
-      hitEnemy(d, fx, t, power, { who: `${m.name} ${ELEMENT_META[st.element].icon}`, element: st.element })
-    } else if (r < 0.75) {
-      const b = Math.round(power * 1.5 + st.armor)
-      c.block += b
-      fx.push({ kind: 'float', text: `🛡️ +${b}`, cls: 'text-xl text-indigo-300', side: 'hero', idx: 0 })
-      log(d, `🛡️ ${m.name} shields you (+${b} block).`)
-    } else if (r < 0.9) {
-      if (d.hero.hp < x.maxHp * 0.6) { const h = Math.round(x.maxHp * 0.08); d.hero.hp = Math.min(x.maxHp, d.hero.hp + h); log(d, `💚 ${m.name} patches you up (+${h} HP).`) }
-      else { const e = c.enemies[t]; e.stunned = Math.max(e.stunned, 1); log(d, `🌀 ${m.name} trips ${e.name} — stunned!`) }
-    } else log(d, `${m.name} looks for an opening…`)
-  }
   // Pet
   if (d.pet?.alive && !d.pet.sulking && rng.chance(0.3)) {
     const alive = c.enemies.filter((e) => e.hp > 0)
@@ -844,14 +899,6 @@ function enemyPhase(d: D, fx: Fx[]) {
       m.hp = Math.max(0, m.hp - dmg)
       log(d, `${e.name} hits ${m.name} for ${dmg}.`)
       if (m.hp <= 0) companionFalls(d, m)
-      continue
-    }
-    const guard = allies.find((m) => m.trait === 'steady')
-    if (guard && rng.chance(0.2)) {
-      const dmg = Math.max(1, Math.round(atk * 0.7))
-      guard.hp = Math.max(0, guard.hp - dmg)
-      log(d, `🪨 ${guard.name} steps in front of you and takes ${dmg}.`)
-      if (guard.hp <= 0) companionFalls(d, guard)
       continue
     }
     if (rng.chance(x.evade / 100)) { fx.push({ kind: 'float', text: 'DODGE', cls: 'text-2xl text-emerald-300', side: 'hero', idx: 0 }); log(d, `You dodged ${e.name}!`); continue }
@@ -1047,10 +1094,10 @@ function equipInstance(d: D, it: ItemInstance): boolean {
   if (slot === 'bag') {
     const list = d.inventory.filter((x): x is ItemInstance => !!x)
     if (old) list.push(old)
-    const cap = def.bagSlots ?? POCKET
+    d.equipment.bag = it
+    const cap = bagCap(d)
     const keep = list.slice(0, cap)
     const spill = list.slice(cap)
-    d.equipment.bag = it
     d.inventory = pad(keep, cap)
     if (spill.length) d.leftBehind.push(holdingContainer(spill, 'Bag Swap Overflow'))
   } else {
@@ -1076,8 +1123,9 @@ function unequip(d: D, _fx: Fx[], slot: EquipSlot) {
     const list = d.inventory.filter((x): x is ItemInstance => !!x)
     list.push(it)
     d.equipment.bag = null
-    d.inventory = pad(list.slice(0, POCKET), POCKET)
-    if (list.length > POCKET) d.leftBehind.push(holdingContainer(list.slice(POCKET), 'Unequipped Bag Contents'))
+    const cap = bagCap(d)
+    d.inventory = pad(list.slice(0, cap), cap)
+    if (list.length > cap) d.leftBehind.push(holdingContainer(list.slice(cap), 'Unequipped Bag Contents'))
   } else {
     d.equipment[slot] = null
     giveItem(d, it, 'unequip')
@@ -1097,7 +1145,11 @@ function useInv(d: D, _fx: Fx[], idx: number) {
   const def = defOf(d.inventory[idx])
   if (!def || def.category !== 'consumable') return
   applyConsumable(d, def)
-  d.inventory[idx] = null
+  // Elixir Extractor: 30% the potion survives · 10% fumes curse you briefly
+  const ex = withAbility(d, 'extractor')
+  if (ex && rng.chance(0.3)) log(d, `⚗️ ${ex.name} distils it back — ${def.name} not consumed!`)
+  else d.inventory[idx] = null
+  if (ex && rng.chance(0.1)) log(d, `⚗️ Distillation fumes: ${curse(d, 'random')} temporarily cursed.`)
 }
 
 /** Drop: nothing is ever destroyed — dropped items wait in Left Behind. */
@@ -1115,7 +1167,7 @@ function dropInv(d: D, _fx: Fx[], idx: number) {
 function scrapInv(d: D, _fx: Fx[], idx: number) {
   const def = defOf(d.inventory[idx])
   if (!def) return
-  const v = scrapValue(def)
+  const v = scrapValue(def, d)
   d.coins += v
   d.inventory[idx] = null
   log(d, `♻️ Scrapped ${def.name} → +${v} coins`)
@@ -1138,7 +1190,7 @@ function scrapAll(d: D, _fx: Fx[], max: Rarity) {
   d.inventory.forEach((it, i) => {
     const def = defOf(it)
     if (!def || rarityIndex(def.rarity) > rarityIndex(max)) return
-    coins += scrapValue(def); n++
+    coins += scrapValue(def, d); n++
     d.inventory[i] = null
   })
   d.coins += coins
@@ -1209,31 +1261,6 @@ function synthesizeAll(d: D, fx: Fx[]) {
     }
   }
   if (!runs) log(d, '⚗️ No duplicate sets to synthesize.')
-}
-
-/** Companions equip items into their unlocked body slots (one item per slot type). */
-function equipCompanion(d: D, _fx: Fx[], member: number, idx: number) {
-  const m = d.party[member]
-  const it = d.inventory[idx]
-  if (!m || !it) return
-  const cat = ITEM_MAP[it.defId].category as EquipSlot
-  if (!unlockedSlots(m).includes(cat)) { log(d, `${m.name} can't use a ${ITEM_MAP[it.defId].category} (slot locked or wrong type).`); sfx.fail(); return }
-  m.gear = m.gear ?? {}
-  d.inventory[idx] = m.gear[cat] ?? null
-  m.gear[cat] = it
-  const st = companionStats(m)
-  m.hp = Math.min(m.hp + (st.maxHp - m.maxHp), st.maxHp)
-  log(d, `${m.name} equips ${ITEM_MAP[it.defId].name}.`)
-  sfx.click()
-}
-
-function unequipCompanion(d: D, _fx: Fx[], member: number, slot: EquipSlot) {
-  const m = d.party[member]
-  const it = m?.gear?.[slot]
-  if (!m || !it) return
-  if (!addToBag(d, it)) { log(d, 'Bag full.'); sfx.fail(); return }
-  m.gear[slot] = null
-  sfx.click()
 }
 
 function giveTo(d: D, _fx: Fx[], idx: number, target: number | 'pet') {
@@ -1308,14 +1335,14 @@ function openObject(d: D, fx: Fx[], objId: string) {
   if (!obj) return
   if (!obj.lit) { log(d, `It's too dark to make out that ${obj.icon}. A Scout success lights hidden containers.`); sfx.fail(); return }
   if (!obj.container) {
-    const reckless = d.party.find((m) => m.trait === 'reckless' && m.hp > 0)
-    if (reckless && obj.kind !== 'corpseHuman' && obj.kind !== 'corpseMonster' && !obj.fixed && rng.chance(0.08)) {
-      obj.container = genContainer(d, obj.kind, { label: obj.label })
-      log(d, `💥 ${reckless.name} kicks the ${obj.label} open — it's a MIMIC!`)
+    const curious = withAbility(d, 'forensics')
+    if (curious && obj.kind !== 'corpseHuman' && obj.kind !== 'corpseMonster' && !obj.fixed && rng.chance(0.08)) {
+      obj.container = genContainer(d, obj.kind, { label: obj.label, minRare: obj.minRare })
+      log(d, `🔬 ${curious.name} pokes the ${obj.label} for samples — it's a MIMIC!`)
       startCombat(d, fx, 'normal', true)
       return
     }
-    obj.container = genContainer(d, obj.kind, { label: obj.label, fixed: obj.fixed })
+    obj.container = genContainer(d, obj.kind, { label: obj.label, fixed: obj.fixed, minRare: obj.minRare })
   }
   d.openContainer = obj.container
   sfx.click()
@@ -1390,7 +1417,7 @@ function lootScrap(d: D, fx: Fx[], slot: number) {
   withOpen((dd, c) => {
     const def = defOf(c.slots[slot])
     if (!def) return
-    const v = scrapValue(def)
+    const v = scrapValue(def, dd)
     dd.coins += v
     c.slots[slot] = null
     log(dd, `♻️ Scrapped ${def.name} → +${v} coins`)
@@ -1435,7 +1462,7 @@ export const ACTIONS = {
   toggleHold, rerollCombat, executeTurn, setTarget,
   answerOffer, fightBoss, throneChoice, rollCarryDie, toggleCarry, confirmCarry,
   equipInv, unequip, unequipRelic, useInv, dropInv, scrapInv, scrapAll, autoSort, giveTo, retrieve, synthesize, synthesizeAll,
-  moveInv, equipToSlot, equipRelicAt, unequipTo, unequipRelicTo, equipCompanion, unequipCompanion, openTownMerchant, rollHaggle,
+  moveInv, equipToSlot, equipRelicAt, unequipTo, unequipRelicTo, openTownMerchant, rollHaggle, nudgePip,
   openObject, openLeftBehind, lootRevealed, lootTake, lootTakeAll, lootEquip, lootUse, lootScrap, lootStash, lootSynth, closeLoot,
 }
 

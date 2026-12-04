@@ -30,7 +30,7 @@ interface Props {
 const CELL = 72
 const EQUIPPABLE = ['weapon', 'helmet', 'armor', 'accessory', 'bag', 'relic']
 const TABLE_LABEL: Record<string, string> = {
-  standard: 'Standard odds', rareSafe: 'Rare Safe odds', highRarity: 'High-Rarity odds (Mythic 3%)', secret: '★ Secret Room odds (Mythic 10%)', mythic: '✦ Mythic Box: 100% Mythic',
+  standard: 'Standard odds', rareSafe: 'Rare Safe odds', highRarity: 'High-Rarity odds (Mythic 3.5% → 11.2% at LUCK S+)', secret: '★ Secret Room odds (Mythic 10%)', mythic: '✦ Mythic Box: 100% Mythic',
 }
 
 /** MW4 DMZ-style grid search: each slot takes 0.3s (Common) → 1.5s (Mythic), telegraphed by glow, particles and a rising chime. */
@@ -154,7 +154,7 @@ export default function LootGridModal(p: Props) {
                 {EQUIPPABLE.includes(selDef.category) && <button onClick={() => { p.onEquip(sel!); done() }} className="rounded bg-amber-600 px-3 py-1 text-sm font-bold hover:bg-amber-500">⚡ Equip Now</button>}
                 <button onClick={() => { p.onTake(sel!); done() }} className="rounded bg-emerald-700 px-3 py-1 text-sm hover:bg-emerald-600">Take</button>
                 {selDef.category === 'consumable' && <button onClick={() => { p.onUse(sel!); done() }} className="rounded bg-pink-700 px-3 py-1 text-sm hover:bg-pink-600">Use</button>}
-                <button onClick={() => { p.onScrap(sel!); done() }} className="rounded bg-orange-800 px-3 py-1 text-sm hover:bg-orange-700">Scrap +{scrapValue(selDef)}🪙</button>
+                <button onClick={() => { p.onScrap(sel!); done() }} className="rounded bg-orange-800 px-3 py-1 text-sm hover:bg-orange-700">Scrap +{scrapValue(selDef, { party: p.party })}🪙</button>
                 {p.party.map((m, i) => m.pouch.some((x) => !x) && (
                   <button key={m.defId} onClick={() => { p.onStash(sel!, i); done() }} className="rounded bg-indigo-800 px-3 py-1 text-sm hover:bg-indigo-700">→ {m.name.split(' ')[0]}</button>
                 ))}

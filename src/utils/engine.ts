@@ -165,7 +165,7 @@ export function rollCardRarity(luckMult: number, r: Rng = rng): CardRarity {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 6-tier drop tables (LUCK capped at 2.5×)
+// 6-tier drop tables (LUCK loot multiplier 1.0× at F → 3.2× cap at S+)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'unique', 'legendary', 'mythic']
@@ -173,11 +173,12 @@ export const rarityIndex = (r: Rarity) => RARITIES.indexOf(r)
 export const rarityAt = (i: number): Rarity => RARITIES[Math.max(0, Math.min(5, i))]
 
 export const DROP_TABLES: Record<DropTableId, Record<Rarity, number>> = {
-  // Base odds: Unique 7%, Legendary 4%, Mythic 0.5%
+  // Base odds: Unique 7%, Legendary 4%, Mythic 0.5% → at LUCK S+ (×3.2): Mythic 1.6%, Legendary 12.8%
   standard: { common: 60, rare: 20.5, epic: 8, unique: 7, legendary: 4, mythic: 0.5 },
-  rareSafe: { common: 0, rare: 52, epic: 25, unique: 13, legendary: 8, mythic: 2 },
-  // High-Rarity containers: Mythic 3%
-  highRarity: { common: 20, rare: 30, epic: 24, unique: 14, legendary: 9, mythic: 3 },
+  rareSafe: { common: 0, rare: 56.3, epic: 25, unique: 10, legendary: 8, mythic: 0.7 },
+  // High-Risk dungeons (Military Base, Bio Lab, Area 51) roll every container here:
+  // Mythic 3.5% / Legendary 10% at F → 11.2% / 32% at LUCK S+
+  highRarity: { common: 20, rare: 30, epic: 22.5, unique: 14, legendary: 10, mythic: 3.5 },
   // 666 Secret Room: Mythic 10%
   secret: { common: 0, rare: 22, epic: 25, unique: 25, legendary: 18, mythic: 10 },
   // Mythic Box: 100% Mythic
@@ -187,25 +188,46 @@ export const DROP_TABLES: Record<DropTableId, Record<Rarity, number>> = {
 /** Anti-reroll: cracks deepen from the 3rd reroll (loot luck ×0.75 → ×0.6 → ×0.45). */
 export const crackPenalty = (rerolls: number) => (rerolls >= 5 ? 0.45 : rerolls === 4 ? 0.6 : rerolls === 3 ? 0.75 : 1)
 
-/** LUK C = 1×, ×2 per major rank, capped at Math.min(2.5, …). */
-export function luckMultiplier(lukPower: number, rerolls: number) {
-  return Math.min(2.5, Math.max(0.5, lukPower / tierPower(10))) * crackPenalty(rerolls)
+/** Hard cap on the LUCK loot multiplier (reached at S+). */
+export const LUCK_CAP = 3.2
+/** Loot luck is linear in grade, decoupled from the exponential combat power curve. Anchors: F 1.0× · B 1.7× · A 2.4× · S+ 3.2×. */
+const LUCK_ANCHORS: [number, number][] = [[1, 1], [13, 1.7], [16, 2.4], [20, LUCK_CAP]]
+export function luckForTier(tier: number) {
+  if (tier <= LUCK_ANCHORS[0][0]) return 1
+  for (let i = 1; i < LUCK_ANCHORS.length; i++) {
+    const [t1, v1] = LUCK_ANCHORS[i]
+    const [t0, v0] = LUCK_ANCHORS[i - 1]
+    if (tier <= t1) return v0 + ((tier - t0) / (t1 - t0)) * (v1 - v0)
+  }
+  return LUCK_CAP
 }
 
+/** LUCK effective power → loot multiplier (1.0× at F … 3.2× at S+), then the reroll-crack penalty. */
+export function luckMultiplier(lukPower: number, rerolls: number) {
+  const tier = Math.log2(Math.max(lukPower, 0.01)) * 3 + 1
+  return luckForTier(tier) * crackPenalty(rerolls)
+}
+
+/**
+ * Luck scales the top tiers directly (Legendary & Mythic ×L, Unique ×√L) and the remaining share is
+ * spread over Common/Rare/Epic, so the advertised Mythic/Legendary rates are exact at every LUCK.
+ */
 export function adjustedTable(table: DropTableId, luckMult: number): Record<Rarity, number> {
   const base = DROP_TABLES[table]
   if (table === 'mythic') return { ...base }
-  const lm = Math.min(2.5, luckMult)
+  const lm = Math.max(0, Math.min(LUCK_CAP, luckMult))
   const w = { ...base }
-  w.legendary = base.legendary * lm
   w.mythic = base.mythic * lm
+  w.legendary = base.legendary * lm
   w.unique = base.unique * Math.sqrt(lm)
-  w.epic = base.epic * Math.sqrt(lm)
-  const delta = (['epic', 'unique', 'legendary', 'mythic'] as Rarity[]).reduce((s, k) => s + w[k] - base[k], 0)
-  if (w.common > 0) w.common = Math.max(0, w.common - delta)
-  else w.rare = Math.max(0, w.rare - delta)
-  const total = RARITIES.reduce((a, r) => a + w[r], 0)
-  RARITIES.forEach((r) => { w[r] = (w[r] / total) * 100 })
+  let top = w.mythic + w.legendary + w.unique
+  if (top > 95) { const k = 95 / top; w.mythic *= k; w.legendary *= k; w.unique *= k; top = 95 }
+  const low = { common: base.common, rare: base.rare, epic: base.epic * Math.sqrt(lm) }
+  const lowSum = low.common + low.rare + low.epic
+  const rest = 100 - top
+  w.common = lowSum ? (low.common / lowSum) * rest : 0
+  w.rare = lowSum ? (low.rare / lowSum) * rest : 0
+  w.epic = lowSum ? (low.epic / lowSum) * rest : 0
   return w
 }
 

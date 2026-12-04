@@ -1,9 +1,9 @@
 import type {
-  Badge, CombatEnemy, CombatState, CompanionState, ContainerInstance, ContainerKind, DropTableId, DungeonRun, Element,
-  EquipSlot, GameState, Hero, ItemDef, ItemInstance, Palette, PerkId, Rarity, RelicEffect, RoomObject, Slots, SpriteDef, StatBlock, StatKey,
+  Badge, CombatEnemy, CombatState, CompanionAbility, CompanionState, ContainerInstance, ContainerKind, DropTableId, DungeonRun, Element,
+  GameState, Hero, ItemDef, ItemInstance, Palette, PerkId, Rarity, RelicEffect, RoomObject, Slots, SpriteDef, StatBlock, StatKey,
 } from '../types/game'
 import {
-  ELEMENTS, RARITIES, clampTier, effectivePower, gradeOf, luckMultiplier, makeItem, rarityIndex, rng, rollItemOfRarity,
+  ELEMENTS, LUCK_CAP, RARITIES, clampTier, effectivePower, gradeOf, luckMultiplier, makeItem, rarityIndex, rng, rollItemOfRarity,
   rollRarity, sfx, tierPower, uid,
 } from '../utils/engine'
 import {
@@ -67,7 +67,7 @@ export function derive(g: GameState) {
   const power = Object.fromEntries(STAT_KEYS.map((k) => [k, effectivePower(g.hero.stats[k], bonus[k])])) as Record<StatKey, number>
   const relics = new Set<RelicEffect>(relicDefs.map((d) => d.relic).filter((r): r is RelicEffect => !!r))
   const w = g.equipment.weapon, a = g.equipment.armor, h = g.equipment.helmet
-  const wd = defOf(w), ad = defOf(a), hd = defOf(h), acc = defOf(g.equipment.accessory), bag = defOf(g.equipment.bag)
+  const wd = defOf(w), ad = defOf(a), hd = defOf(h), acc = defOf(g.equipment.accessory)
   const extraDice = relicDefs.filter((d) => d.relic === 'extraDie').length
   const auraRank = { psychic: 1, gold: 2, mythic: 3 } as const
   const diceAura = relicDefs.map((d) => d.diceAura).filter((x): x is 'gold' | 'mythic' | 'psychic' => !!x).sort((x, y) => auraRank[y] - auraRank[x])[0] ?? null
@@ -82,10 +82,10 @@ export function derive(g: GameState) {
     skill: Math.round(6 + 3 * power.INT),
     evade: Math.min(45, 4 + power.AGI * 1.2),
     hit: Math.min(97, 75 + power.AGI * 0.8 + power.STR * 0.4),
-    luckMult: Math.min(2.5, luckMultiplier(power.LUK, g.rerolls) * (bloodmoon ? 1.5 : 1) * (g.dungeon?.lootBoost ? 1.25 : 1)),
+    luckMult: Math.min(LUCK_CAP, luckMultiplier(power.LUK, g.rerolls) * (bloodmoon ? 1.5 : 1) * (g.dungeon?.lootBoost ? 1.25 : 1)),
     element: (wd?.element ?? acc?.element ?? g.hero.element) as Element,
-    capacity: bag?.bagSlots ?? POCKET,
-    diceCount: 3 + Math.min(1, extraDice + (g.party.some((m) => m.trait === 'dicer' && m.hp > 0) ? 1 : 0)),
+    capacity: bagCap(g),
+    diceCount: 3 + Math.min(1, extraDice),
     diceAura,
     crack: Math.max(0, Math.min(3, g.rerolls - 2)),
   }
@@ -242,16 +242,29 @@ export function holdingContainer(list: ItemInstance[], label: string): Container
 
 const FILL: Partial<Record<ContainerKind, number>> = { clothes: 0.9, mythicBox: 1, corpseHuman: 0.5, corpseMonster: 0.5, vault: 0.75 }
 
-export function genContainer(d: GameState, kind: ContainerKind, opts: { fixed?: (string | null)[]; label?: string; table?: DropTableId; fill?: number } = {}): ContainerInstance {
+const EQUIPMENT_CATS = ['weapon', 'armor', 'helmet', 'accessory', 'bag']
+
+export function genContainer(d: GameState, kind: ContainerKind, opts: { fixed?: (string | null)[]; label?: string; table?: DropTableId; fill?: number; minRare?: boolean } = {}): ContainerInstance {
   const def = CONTAINERS[kind]
   const n = def.cols * def.rows
-  const table = opts.table ?? def.table
+  const own = opts.table ?? def.table
+  // High-Risk dungeons: every ordinary container (and corpse) rolls on the High-Rarity table
+  const highRisk = !!d.dungeon && !!DUNGEON_MAP[d.dungeon.id]?.highRisk
+  const table: DropTableId = highRisk && (own === 'standard' || own === 'rareSafe') ? 'highRarity' : own
   const luck = derive(d).luckMult
   let slots: Slots
   if (opts.fixed) slots = Array.from({ length: n }, (_, i) => (opts.fixed![i] ? makeItem(opts.fixed![i]!) : null))
   else {
     const fill = opts.fill ?? FILL[kind] ?? 0.55
-    const roll = () => makeItem(rollItemOfRarity(CONTAINER_POOL, rollRarity(table, luck)).id)
+    const transmute = d.party.some((m) => m.hp > 0 && m.ability === 'transmuter')
+    const roll = () => {
+      let r = rollRarity(table, luck)
+      if (opts.minRare && r === 'common') r = 'rare'
+      let def = rollItemOfRarity(CONTAINER_POOL, r)
+      // Tier Transmuter: equipment drops arrive one rarity step higher (up to Mythic)
+      if (transmute && EQUIPMENT_CATS.includes(def.category) && r !== 'mythic') def = rollItemOfRarity(CONTAINER_POOL, RARITIES[rarityIndex(r) + 1], rng, def.category)
+      return makeItem(def.id)
+    }
     slots = Array.from({ length: n }, () => (rng.chance(fill) ? roll() : null))
     if (!slots.some(Boolean)) slots[rng.int(0, n - 1)] = roll()
   }
@@ -458,13 +471,14 @@ export function applyConsumable(d: GameState, def: ItemDef) {
 
 const RECRUIT_POWER: Record<Rarity, number> = { common: 1, rare: 1.3, epic: 1.6, unique: 2, legendary: 2.6, mythic: 3.4 }
 const TRAITS = ['lucky', 'reckless', 'loud', 'jinx', 'steady', 'dicer'] as const
+/** Personality only: sways route votes and roll-offs. Gameplay power comes from the companion's ability. */
 export const TRAIT_META: Record<CompanionState['trait'], { icon: string; desc: string }> = {
-  lucky: { icon: '🍀', desc: 'Spots hidden loot: may light a dark container each room.' },
-  reckless: { icon: '💥', desc: 'Pokes everything: may wake a Mimic chest or spring a trap.' },
-  loud: { icon: '🤧', desc: 'Coughs at the worst moment: may alert enemies.' },
-  jinx: { icon: '🐈‍⬛', desc: 'Bad luck: may lower a die pip or debuff you.' },
-  steady: { icon: '🪨', desc: 'Reliable: +1 on route roll-offs, guards you in fights.' },
-  dicer: { icon: '🎲', desc: 'Brings their own die: +1 exploration die.' },
+  lucky: { icon: '🍀', desc: 'Prefers the lit corridor.' },
+  reckless: { icon: '💥', desc: 'Votes for the dark route.' },
+  loud: { icon: '🤧', desc: 'Votes for the dark route.' },
+  jinx: { icon: '🐈‍⬛', desc: 'Prefers the vents.' },
+  steady: { icon: '🪨', desc: 'Prefers the lit corridor; +1 to your roll-offs.' },
+  dicer: { icon: '🎲', desc: 'Prefers the vents.' },
 }
 
 export function recruit(d: GameState, homage = false, forced?: CompanionState) {
@@ -474,21 +488,25 @@ export function recruit(d: GameState, homage = false, forced?: CompanionState) {
   else if (homage || rng.chance(0.08)) {
     const pool = HOMAGE_HEROES.filter((c) => !d.party.some((p) => p.defId === c.id))
     const c = rng.pick(pool.length ? pool : HOMAGE_HEROES)
-    m = { defId: c.id, name: c.name, title: c.title, hp: c.hp, maxHp: c.hp, atk: c.atk, element: c.element, trait: c.trait, sprite: c.sprite, pouch: [null, null, null], homage: true, rarity: 'legendary', gear: {} }
-    log(d, `🌟 A legend joins: ${c.name}, ${c.title}!`)
+    const rarity = HOMAGE_MYTHIC[c.id] ? 'mythic' : 'legendary'
+    const ability = HOMAGE_MYTHIC[c.id] ?? (HOMAGE_HEROES.indexOf(c) % 2 ? 'amplifier' : 'assassin')
+    m = { defId: c.id, name: c.name, title: c.title, hp: c.hp, maxHp: c.hp, atk: c.atk, element: c.element, trait: c.trait, sprite: c.sprite, pouch: [null, null, null], homage: true, rarity, ability }
+    log(d, `🌟 A legend joins: ${c.name}, ${c.title} — ${ABILITY_META[ability].icon} ${ABILITY_META[ability].passive}`)
   } else {
     const r = rng.weighted(RARITIES, (x) => BIRTH_ODDS[x])
     const p = RECRUIT_POWER[r]
     const name = rng.pick(RECRUIT_NAMES.filter((n) => !d.party.some((q) => q.name === n)))
     const hp = Math.round(rng.int(60, 110) * p)
+    const ability = rng.pick(ABILITIES_BY_RARITY[r])
     m = {
-      defId: uid('r'), name: name ?? 'Survivor', title: `${r[0].toUpperCase()}${r.slice(1)} recruit`, hp, maxHp: hp, atk: Math.round(rng.int(10, 18) * p),
-      element: rng.pick(ELEMENTS), trait: rng.pick(TRAITS), homage: false, pouch: [null, null], rarity: r, gear: {},
+      defId: uid('r'), name: name ?? 'Survivor', title: ABILITY_META[ability].role, hp, maxHp: hp, atk: Math.round(rng.int(10, 18) * p),
+      element: rng.pick(ELEMENTS), trait: rng.pick(TRAITS), homage: false, pouch: [null, null], rarity: r, ability,
       sprite: { base: 'humanoid', sheet: rng.pick(RECRUIT_SHEETS), palette: { ...rng.pick(HERO_PALETTES), b: rng.pick(['#0ea5e9', '#16a34a', '#ca8a04', '#9333ea']) } },
     }
-    log(d, `🤝 ${m.name} (${m.title}, ${TRAIT_META[m.trait].icon} ${m.trait}) joins the party!`)
+    log(d, `🤝 ${m.name} (${RARITY_LABEL[r]} ${m.title}) joins: ${ABILITY_META[ability].icon} ${ABILITY_META[ability].passive}`)
   }
   d.party.push(m)
+  syncParty(d)
   editLegacy((l) => { if (!l.pastCompanions.some((p) => p.name === m.name)) l.pastCompanions.push({ defId: m.defId, name: m.name }) })
   return m
 }
@@ -496,30 +514,71 @@ export function recruit(d: GameState, homage = false, forced?: CompanionState) {
 export function descendantOf(name: string): CompanionState {
   return {
     defId: uid('desc'), name: `${name}'s Descendant`, title: 'Bearer of an old resolve', hp: 140, maxHp: 140, atk: 24, element: rng.pick(ELEMENTS),
-    trait: 'steady', homage: false, pouch: [null, null, null], rarity: 'unique', gear: {}, sprite: { base: 'humanoid', sheet: DESCENDANT_SHEET, palette: { ...HERO_PALETTES[0], b: '#f59e0b' } },
+    trait: 'steady', homage: false, pouch: [null, null, null], rarity: 'unique', ability: 'gambler', sprite: { base: 'humanoid', sheet: DESCENDANT_SHEET, palette: { ...HERO_PALETTES[0], b: '#f59e0b' } },
   }
 }
 
-/** Body slots a companion can use: Common/Rare 1 · Epic 1 · Unique 2 · Legendary 3 · Mythic 4 (one item per slot type). */
-export const COMPANION_SLOT_COUNT: Record<Rarity, number> = { common: 1, rare: 1, epic: 1, unique: 2, legendary: 3, mythic: 4 }
-export const COMPANION_SLOT_ORDER: EquipSlot[] = ['weapon', 'armor', 'helmet', 'accessory']
-export const unlockedSlots = (m: CompanionState) => COMPANION_SLOT_ORDER.slice(0, COMPANION_SLOT_COUNT[m.rarity ?? 'common'])
+const RARITY_LABEL: Record<Rarity, string> = { common: 'Common', rare: 'Rare', epic: 'Epic', unique: 'Unique', legendary: 'Legendary', mythic: 'Mythic' }
+const HOMAGE_MYTHIC: Record<string, CompanionAbility> = { supo: 'fate', meow: 'transmuter' }
 
-/** Companion combat numbers including their gear. */
-export function companionStats(m: CompanionState) {
-  const g = (m.gear ?? {}) as Partial<Record<EquipSlot, ItemInstance | null>>
-  const defs = Object.values(g).map((i) => defOf(i ?? null)).filter((x): x is ItemDef => !!x)
-  const atk = m.atk + defs.reduce((s, x) => s + (x.atk ?? 0) + 3 * ((x.bonus?.STR ?? 0) + (x.bonus?.INT ?? 0)), 0)
-  const armor = defs.reduce((s, x) => s + (x.def ?? 0) + 2 * (x.bonus?.VIT ?? 0), 0)
-  return { atk, armor, maxHp: m.maxHp + armor * 4, element: (defOf(g.weapon ?? null)?.element ?? m.element) as Element }
+/** Relic-style companion abilities: 1 unique passive + 1 TRPG quirk each, two options per rarity. */
+export const ABILITY_META: Record<CompanionAbility, { rarity: Rarity; role: string; icon: string; passive: string; quirk: string }> = {
+  porter: { rarity: 'common', role: 'Part-Time Porter', icon: '📦', passive: 'Backpack storage +2 slots (bag cap 24).', quirk: 'Sometimes drops one of your items — it waits in the room as a dropped pack.' },
+  scrapper: { rarity: 'common', role: 'Scrap Collector', icon: '🔩', passive: 'Scrapping pays +20% coins.', quirk: 'Sometimes fills an empty bag slot with harmless junk.' },
+  chef: { rarity: 'rare', role: 'Street Chef', icon: '🍳', passive: 'Cooks a healing dish every 3 dungeon rooms (logged in the Compendium).', quirk: 'Sometimes burns the food: a 1-room minor burn (−6% HP).' },
+  flipper: { rarity: 'rare', role: 'Coin Flipper', icon: '🪙', passive: 'Auto-rerolls one [Miss] combat die once per fight.', quirk: 'The coin clinks: enemies may get a first strike.' },
+  forensics: { rarity: 'epic', role: 'Field Forensics', icon: '🔬', passive: 'A Scout critical success floors every unopened container in the room at Rare+.', quirk: 'Curiosity: may wake a Mimic when you open a container.' },
+  igniter: { rarity: 'epic', role: 'Elemental Igniter', icon: '🔥', passive: 'Turn 1: primes every enemy with a random element (0 damage) for your combos.', quirk: 'Sometimes ignites you instead (−5% HP).' },
+  gambler: { rarity: 'unique', role: 'Street Gambler', icon: '🎰', passive: 'One free ±1 pip nudge per dungeon (5-5-6 → 5-5-5).', quirk: 'Caught cheating (20%): a temporary curse.' },
+  extractor: { rarity: 'unique', role: 'Elixir Extractor', icon: '⚗️', passive: '30% chance a potion is not consumed when you use it.', quirk: 'Distillation fumes (10%): a temporary curse.' },
+  assassin: { rarity: 'legendary', role: 'Retired Assassin', icon: '🗡️', passive: 'Your critical hits deal ×1.5 final damage.', quirk: 'Old enemies: more fights turn Elite (15%).' },
+  amplifier: { rarity: 'legendary', role: 'Chain Amplifier', icon: '📶', passive: 'Duplicate combat faces gain +×1 (pair ×3, triple ×5, four ×11).', quirk: 'Overload: after a big chain, one die may lock as [Miss] next turn.' },
+  fate: { rarity: 'mythic', role: 'Fate Manipulator', icon: '🌌', passive: 'Doubles the odds of 222–666 triples on exploration dice.', quirk: '1-1-1 critical fails deal double penalty.' },
+  transmuter: { rarity: 'mythic', role: 'Tier Transmuter', icon: '💠', passive: 'Dropped equipment arrives one rarity tier higher (up to Mythic).', quirk: 'Merchants smell money: shop prices ×2.' },
+}
+export const ABILITIES_BY_RARITY: Record<Rarity, CompanionAbility[]> = {
+  common: ['porter', 'scrapper'], rare: ['chef', 'flipper'], epic: ['forensics', 'igniter'],
+  unique: ['gambler', 'extractor'], legendary: ['assassin', 'amplifier'], mythic: ['fate', 'transmuter'],
+}
+
+/** The first living companion with this ability (abilities don't stack). */
+export const withAbility = (d: GameState, a: CompanionAbility) => d.party.find((m) => m.hp > 0 && m.ability === a) ?? null
+
+export const BAG_MAX = 24
+export const bagCap = (d: GameState) => Math.min(BAG_MAX, (defOf(d.equipment.bag)?.bagSlots ?? POCKET) + (d.party.some((m) => m.hp > 0 && m.ability === 'porter') ? 2 : 0))
+
+/**
+ * Keeps the party consistent after every action: migrates PR 1 companions (strip `gear`, return the items,
+ * assign an ability) and resizes the backpack to its capacity (overflow waits in Left Behind).
+ */
+export function syncParty(d: GameState) {
+  for (const m of d.party) {
+    if (m.gear) {
+      const items = Object.values(m.gear).filter((i): i is ItemInstance => !!i)
+      delete m.gear
+      items.forEach((it) => giveItem(d, it, 'companion gear'))
+      if (items.length) log(d, `${m.name} hands back their old gear (${items.map((i) => ITEM_MAP[i.defId]?.icon ?? '?').join(' ')}).`)
+    }
+    if (!m.rarity || !ABILITIES_BY_RARITY[m.rarity]) m.rarity = 'common'
+    if (!m.ability || !ABILITY_META[m.ability]) m.ability = ABILITIES_BY_RARITY[m.rarity][0]
+  }
+  const cap = bagCap(d)
+  if (d.inventory.length === cap) return
+  if (d.inventory.length < cap) { d.inventory = [...d.inventory, ...Array(cap - d.inventory.length).fill(null)]; return }
+  // Shrinking: keep slot order where possible
+  const kept = d.inventory.slice(0, cap)
+  const spill = d.inventory.slice(cap).filter((x): x is ItemInstance => !!x)
+  for (const it of spill) { const f = kept.findIndex((x) => !x); if (f >= 0) { kept[f] = it } else d.leftBehind.push(holdingContainer([it], 'Backpack Overflow')) }
+  d.inventory = kept
 }
 
 export function companionFalls(d: GameState, m: CompanionState) {
   log(d, `💔 ${m.name} has fallen.`)
-  const gear = [...m.pouch, ...Object.values(m.gear ?? {})].filter((p): p is ItemInstance => !!p).map((p) => p.defId)
+  const gear = m.pouch.filter((p): p is ItemInstance => !!p).map((p) => p.defId)
   editLegacy((l) => { l.lostCompanionGear.push(...gear) })
   if (gear.length) log(d, `Their gear (${gear.map((g) => ITEM_MAP[g].icon).join(' ')}) is lost… a future life may find it.`)
   d.party = d.party.filter((p) => p !== m)
+  syncParty(d)
 }
 
 export function adoptPet(d: GameState) {
