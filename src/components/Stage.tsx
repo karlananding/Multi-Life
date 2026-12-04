@@ -6,7 +6,6 @@ import { heroLayers, spriteLayers } from '../game/rules'
 import { CONTAINERS, DUNGEON_MAP, HUB_SCENE, ITEM_MAP, PET_SPRITE } from '../data/modernData'
 import { ELEMENT_META, rarityIndex } from '../utils/engine'
 import { CONTAINER_RARITY, RARITY_STYLE, propFor, rarityFrame } from '../utils/ui'
-import PixelDie from './PixelDie'
 import { sceneUrl, useImage } from '../utils/assets'
 import { Bar } from './common'
 import DiceOverlay from './DiceOverlay'
@@ -24,7 +23,6 @@ export interface Juice {
   jackpot: { text: string; sub: string; id: number } | null
   cutin: { text: string; sub: string; id: number } | null
   vacuum: { id: number; coins: number; gems: number } | null
-  result: { pips: number[]; triple: number | null; label: string; cls: string; id: number } | null
 }
 
 function SceneBackdrop({ scene, tint }: { scene?: string; tint: string }) {
@@ -37,23 +35,6 @@ function SceneBackdrop({ scene, tint }: { scene?: string; tint: string }) {
       <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br opacity-60 ${tint}`} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(0,0,0,0.65))]" />
     </>
-  )
-}
-
-function ResultDice({ r }: { r: NonNullable<Juice['result']> }) {
-  const t = r.triple
-  const bad = t === 1
-  return (
-    <div key={r.id} className={`overlay-flash pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 ${bad ? 'distort-bg' : t ? 'bg-amber-950/50' : 'bg-black/40'}`}>
-      <div className={`flex gap-10 px-12 py-6 ${bad ? 'distort' : ''}`}>
-        {r.pips.map((p, i) => (
-          <PixelDie key={`${r.id}-${i}`} value={p} size={192} delay={i * 0.08}
-            ring={bad ? 'rounded-2xl bg-red-950/60 ring-4 ring-red-600' : ''}
-            glow={bad ? '#dc2626' : t ? (t >= 5 ? '#fde047' : '#fbbf24') : undefined} />
-        ))}
-      </div>
-      <div className={`text-4xl font-black ${bad ? 'distort text-red-500' : t ? `text-amber-200 glow-${t}` : r.cls}`}>{bad ? '☠ 1 1 1 — CRITICAL FAIL ☠' : r.label}</div>
-    </div>
   )
 }
 
@@ -160,7 +141,6 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
 
       {g.phase === 'hub' && g.runsLeft > 0 && <DungeonDraw g={g} act={act} />}
       {g.phase === 'explore' && run?.stage === 'dice' && !g.combat && <DiceOverlay run={run} act={act} crack={dv.crack} gambler={g.party.find((m) => m.hp > 0 && m.ability === 'gambler')?.name ?? null} />}
-      {j.result && <ResultDice r={j.result} />}
       {j.toast && <div key={j.toast.id} className="pointer-events-none absolute left-1/2 top-1/4 z-40 -translate-x-1/2"><div className={`animate-pop whitespace-nowrap rounded-lg bg-black/85 px-6 py-3 text-3xl font-black ${j.toast.cls}`}>{j.toast.text}</div></div>}
       {j.jackpot && (
         <div key={j.jackpot.id} className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center bg-fuchsia-950/60">

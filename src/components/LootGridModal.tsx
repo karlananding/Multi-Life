@@ -30,7 +30,7 @@ interface Props {
 const CELL = 72
 const EQUIPPABLE = ['weapon', 'helmet', 'armor', 'accessory', 'bag', 'relic']
 const TABLE_LABEL: Record<string, string> = {
-  standard: 'Standard odds', rareSafe: 'Rare Safe odds', highRarity: 'High-Rarity odds (Mythic 3.5% → 11.2% at LUCK S+)', secret: '★ Secret Room odds (Mythic 10%)', mythic: '✦ Mythic Box: 100% Mythic',
+  standard: 'Standard odds', rareSafe: 'Rare Safe odds', highRarity: 'High-Rarity odds (Mythic 3.5% → 6.3% at LUCK S+)', secret: '★ Secret Room odds (Mythic 10%)', mythic: '✦ Mythic Box: 100% Mythic',
 }
 
 /** MW4 DMZ-style grid search: each slot takes 0.3s (Common) → 1.5s (Mythic), telegraphed by glow, particles and a rising chime. */

@@ -17,7 +17,7 @@ function OddsLine({ table, luck }: { table: 'standard' | 'highRarity' | 'secret'
   const t = adjustedTable(table, luck)
   return (
     <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
-      <span className="text-slate-500">Drop odds (LUCK ×{luck.toFixed(2)}, 1.0× at F → 3.2× cap at S+):</span>
+      <span className="text-slate-500">Drop odds (LUCK ×{luck.toFixed(2)}, 1.0× at F → 1.8× cap at S+):</span>
       {RARITIES.map((r) => <span key={r} className={RARITY_STYLE[r].text}>{RARITY_STYLE[r].label} {pct(Math.round(t[r] * 10) / 10)}</span>)}
     </div>
   )
@@ -132,7 +132,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
             </div>
           ) : (
             <div className="flex flex-1 flex-col justify-center gap-1 rounded-xl border border-dashed border-slate-700 p-3 text-sm text-slate-400">
-              <div><b className="text-slate-200">Stage 1:</b> 2 matching symbols (≈41.6%) upgrade the room — e.g. 🔍🔍 spawns a Rare Safe; 3 matching (≈2.8%) is a major upgrade — 🔍🔍🔍 a High-Tier Vault.</div>
+              <div><b className="text-slate-200">Stage 1:</b> 2 matching symbols (≈43%) upgrade the room — e.g. 🔍🔍 spawns a Rare Safe; 3 matching (≈3.3%) is a major upgrade — 🔍🔍🔍 a High-Tier Vault. The 3 counted dice deal the 3 cards 1:1.</div>
               <div><b className="text-slate-200">Stage 2:</b> 6-6-6 Critical Success · 1-1-1 Critical Fail · 2-2-2…5-5-5 Jackpots · otherwise pips + stat vs DC (Crit / Success / Normal / Fail).</div>
               <div className="text-xs">Card pool: {CARDS.length} encounters across 6 symbols. LUK raises Rare & Epic card odds.</div>
             </div>

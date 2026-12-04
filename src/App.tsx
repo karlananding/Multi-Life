@@ -12,7 +12,8 @@ import LootGridModal from './components/LootGridModal'
 import { BlessingModal, MerchantModal, RouteModal } from './components/Modals'
 import TooltipLayer from './components/TooltipLayer'
 import { type BookmarkTab, BookmarkTabs, DiceSkinsModal, SettingsModal } from './components/Bookmarks'
-import { hideTip, settingsStore, useSettings } from './utils/stores'
+import { enqueueRoll, hideTip, settingsStore, useSettings } from './utils/stores'
+import RollOverlay from './components/RollOverlay'
 import Compendium from './components/Compendium'
 import EndingScreen, { MetaSequence } from './components/EndingScreen'
 
@@ -29,7 +30,6 @@ export default function App() {
   const [jackpot, setJackpot] = useState<Juice['jackpot']>(null)
   const [cutin, setCutin] = useState<Juice['cutin']>(null)
   const [vacuum, setVacuum] = useState<Juice['vacuum']>(null)
-  const [result, setResult] = useState<Juice['result']>(null)
   const [tab, setTab] = useState<BookmarkTab | null>(null)
   const settings = useSettings()
   const [confirmReroll, setConfirmReroll] = useState(false)
@@ -58,7 +58,7 @@ export default function App() {
         else if (f.kind === 'jackpot') { setJackpot({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setJackpot((t) => (t?.id === id ? null : t)), 2400) }
         else if (f.kind === 'cutin') { setCutin({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setCutin((t) => (t?.id === id ? null : t)), 1450) }
         else if (f.kind === 'vacuum') { setVacuum({ coins: f.coins, gems: f.gems, id }); window.setTimeout(() => setVacuum((t) => (t?.id === id ? null : t)), 1500) }
-        else if (f.kind === 'resultDice') { setResult({ pips: f.pips, triple: !settingsStore.get().flashes && f.triple === 1 ? null : f.triple, label: f.label, cls: f.cls, id }); window.setTimeout(() => setResult((t) => (t?.id === id ? null : t)), 1800) }
+        else if (f.kind === 'roll') enqueueRoll(f.roll)
       }
       if (fl.length) {
         setFloats((p) => [...p, ...fl])
@@ -138,7 +138,7 @@ export default function App() {
     setMetaFade(0)
   }
 
-  const juice: Juice = { floats, flash, shake, freeze, toast, jackpot, cutin, vacuum, result }
+  const juice: Juice = { floats, flash, shake, freeze, toast, jackpot, cutin, vacuum }
   const modal = g.phase === 'ending' ? null
     : g.openContainer ? 'loot'
     : g.perkChoices && !g.combat ? 'blessing'
@@ -185,6 +185,7 @@ export default function App() {
       <TooltipLayer g={g} />
       {g.phase === 'ending' && g.ending && <EndingScreen g={g} act={act} onNewLife={newLife} />}
       {metaFade > 0 && <MetaSequence done={metaFade === 2} onFinish={finishMeta} />}
+      <RollOverlay />
     </div>
   )
 }

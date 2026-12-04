@@ -18,8 +18,19 @@ Full reference: `docs/GAME_DESIGN_BIBLE.md` (keep it in sync with rule changes).
   roll 3D6 → `drawDungeonCards` deals 3 Dungeon Cards weighted by the roll and progress (High-Risk zones
   only from expedition 3 on 12+/16+, triples add an 🌀 Anomaly). Each card shows name, risk glow, 7 Turns,
   loot/stat focus and a hazard warning. Rerolling the cards spends 1 of the next dungeon's 3 rerolls.
-- Loot: per-item drop tables in `engine.ts` (`DROP_TABLES`); LUCK is a linear multiplicative weight
-  factor (1.0× at F → 3.2× cap at S+) applied in `adjustedTable` only. Standard rooms ≈ Common 53.5% / Rare 23%.
+- **Every dice roll plays in the full-screen `RollOverlay`** (fixed, z-50, ~150ms fade, backdrop
+  `grayscale(85%) brightness(0.45)`, 192px dice that wrap for 5+; click / Space / Enter skips). Actions emit
+  `{ kind: 'roll' }` effects — never draw roll animations inside a panel.
+- **Encounter cards match the dice 1:1** (`dealCards`): the 3 counted dice each deal one card of exactly their
+  symbol. Train is a rarer die face (`SYMBOL_WEIGHT` 0.5); Train stat weights STR/VIT/AGI/INT 1.0, LUCK 0.35.
+- Loot: per-item drop tables in `engine.ts` (`DROP_TABLES`); LUCK is a multiplicative weight factor with
+  diminishing returns (F 1.0× · D 1.36× · B 1.61× · S+ **1.8× cap**) applied in `adjustedTable` only; synthesis
+  LUCK bonus max +5%. Standard rooms ≈ Common 53.5% / Rare 23%.
+- Containers scale by **grid slots only** (1×1 → 1×2 → 2×2 → 2×3 → 3×3); every slot rolls the dungeon's base table.
+  The Mythic Box is a flat 0.5% per room, never multiplied by LUCK.
+- Scout activates **0–3** room containers by roll (1-1-1 → 0, low → 1, solid → 2, high / 6-6-6 → 3); activated or
+  looted ids are tracked in `DungeonRun.activated` and never activate twice.
+- **Party: 2 companion slots** (`PARTY_MAX`); `syncParty` trims older 3–5 companion states. Leadership = +30% HP/ATK.
 - Left panel must fit 100vh at 1080p/900p with no vertical scrollbar (relics are a 1×3 column beside the equipment doll).
 
 ## Asset Pipeline
@@ -60,7 +71,7 @@ deployment on **Vercel** (`npm run build`, output `dist/`).
 raw_assets/          Aseprite source files (characters/, items/, tiles/)
 public/assets/       Exported sprite sheets (.png) + data (.json) — committed
 scripts/             Tooling (export-aseprite.js)
-docs/                GAME_DESIGN_BIBLE.md (rules, drop tables, hub 3-card selection)
+docs/                GAME_DESIGN_BIBLE.md (rules, dice overlay, encounters, drop tables, containers, party)
 src/                 React + TypeScript app (main.tsx, App.tsx, index.css)
 index.html           Vite entry
 vite.config.ts       Vite config (React + Tailwind plugins)

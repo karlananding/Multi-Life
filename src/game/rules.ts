@@ -1,6 +1,6 @@
 import type {
   Badge, CombatEnemy, CombatState, CompanionAbility, CompanionState, ContainerInstance, ContainerKind, DropTableId, DungeonCardPick, DungeonRun, Element,
-  GameState, Hero, ItemDef, ItemInstance, Palette, PerkId, Rarity, RelicEffect, RoomObject, Slots, SpriteDef, StatBlock, StatKey,
+  GameState, Hero, ItemDef, ItemInstance, OutcomeTier, Palette, PerkId, Rarity, RelicEffect, RoomObject, Slots, SpriteDef, StatBlock, StatKey,
 } from '../types/game'
 import {
   ELEMENTS, LUCK_CAP, RARITIES, clampTier, effectivePower, gradeOf, luckMultiplier, makeItem, rarityIndex, rng, rollItemOfRarity,
@@ -27,8 +27,12 @@ export type Fx =
   | { kind: 'jackpot'; text: string; sub: string }
   | { kind: 'cutin'; text: string; sub: string }
   | { kind: 'vacuum'; coins: number; gems: number }
-  | { kind: 'resultDice'; pips: number[]; triple: number | null; label: string; cls: string }
-  | { kind: 'dice' }
+  | { kind: 'roll'; roll: RollShow }
+
+/** One die in the full-screen roll overlay: pips (value) or a face icon, plus labels for bonus dice. */
+export interface RollDie { value?: number | null; icon?: string; badge?: string; label?: string; labelCls?: string; tint?: Element; bonus?: boolean; held?: boolean; dim?: boolean }
+/** A full-screen dice roll: every die (5+ wrap), a callout below, optional triple styling (1-1-1 distortion). */
+export interface RollShow { title: string; dice: RollDie[]; callout?: string; cls?: string; triple?: number | null; sub?: string }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Small helpers
@@ -48,7 +52,12 @@ export const REROLLS_PER_DUNGEON = 3
 /** Blessings appear like Mythic loot: 0.5% per room before LUK. */
 export const BLESSING_CHANCE = 0.005
 export const TEMP_CURSE_TURNS = 3
-export const PARTY_MAX = 5
+/** Active companion slots (relic-style companions: every pick matters). */
+export const PARTY_MAX = 2
+/** Training spawn weights: LUCK trains at about 1/3 the rate of a combat stat. */
+export const TRAIN_STAT_WEIGHT: Record<StatKey, number> = { STR: 1, VIT: 1, INT: 1, AGI: 1, LUK: 0.35 }
+/** Leadership blessing: companions fight with +30% HP and ATK. */
+export const LEADERSHIP_MULT = 1.3
 /** Containers never drop compendium-only fish/dishes (those come from fishing and cooking). */
 export const CONTAINER_POOL = LOOT_POOL.filter((i) => !i.subtype)
 
@@ -184,7 +193,7 @@ export function makeRun(id: string): DungeonRun {
   return {
     id, step: 0, maxSteps: dun.tutorial || dun.boss ? 0 : DUNGEON_TURNS, danger: 0, secretUnlocked: false, modifier: null, entryDice: null,
     room: [], dice: null, companionDie: null, swapUsed: false, pushUsed: false, synergy: null, cards: null, routes: null, lastResult: null,
-    lootBoost: false, stage: 'roll', mults: { xp: 1, coins: 1, combat: 1 }, route: null, opened: {}, nodesCleared: 0, rerollsLeft: REROLLS_PER_DUNGEON,
+    lootBoost: false, stage: 'roll', mults: { xp: 1, coins: 1, combat: 1 }, route: null, opened: {}, activated: [], nodesCleared: 0, rerollsLeft: REROLLS_PER_DUNGEON,
   }
 }
 
@@ -241,7 +250,7 @@ export function createLife(): GameState {
   run.room = tutorialRoom()
   const g: GameState = {
     hero, inventory: pad(start.slice(0, POCKET), POCKET), equipment: { helmet: null, weapon: null, accessory: null, bag: null, armor: null },
-    relics: [null, null, null], shards: 0, coins: legacy.liberator ? 40 : 0, party: [], partyCap: 3, pet: null, perks: [], runsLeft: 5,
+    relics: [null, null, null], shards: 0, coins: legacy.liberator ? 40 : 0, party: [], partyCap: PARTY_MAX, pet: null, perks: [], runsLeft: 5,
     phase: 'tutorial', dungeon: run, combat: null, openContainer: null, lootQueue: [], leftBehind: [], merchant: null, perkChoices: null,
     rollOff: null, log, offerSeen: false, brainwashed: false, cleansedCurse: false, synthesisUnlocked: legacy.synthesisUnlocked,
     pendingCombatBuff: false, ending: null, carry: null, lastDice: [1, 1, 1], rerolls, kills: [], bossDefeated: false, townVisited: false,
@@ -280,9 +289,11 @@ export function genContainer(d: GameState, kind: ContainerKind, opts: { fixed?: 
   const def = CONTAINERS[kind]
   const n = def.cols * def.rows
   const own = opts.table ?? def.table
-  // High-Risk dungeons: every ordinary container (and corpse) rolls on the High-Rarity table
+  // Slot-count scaling only: every ordinary container (Common … Legendary, corpses too) rolls the dungeon's base
+  // table — standard, or High-Rarity in High-Risk dungeons. Bigger containers simply have more slots.
+  // Only the Mythic Box (mythic) and the 6-6-6 vault (secret) keep their special tables.
   const highRisk = !!d.dungeon && !!DUNGEON_MAP[d.dungeon.id]?.highRisk
-  const table: DropTableId = highRisk && (own === 'standard' || own === 'rareSafe') ? 'highRarity' : own
+  const table: DropTableId = own === 'mythic' || own === 'secret' ? own : highRisk ? 'highRarity' : 'standard'
   const luck = derive(d).luckMult
   let slots: Slots
   if (opts.fixed) slots = Array.from({ length: n }, (_, i) => (opts.fixed![i] ? makeItem(opts.fixed![i]!) : null))
@@ -322,6 +333,7 @@ export function genRoom(d: GameState): RoomObject[] {
     return t
   })
   if (!dun.highRisk && rng.chance(STD_RARE_SAFE_CHANCE)) templates[rng.int(0, templates.length - 1)] = { kind: 'rareSafe', label: 'Rare Safe', icon: '🧰' }
+  // Flat 0.5% per room — deliberately NOT multiplied by LUCK
   if (rng.chance(MYTHIC_BOX_CHANCE)) templates.push({ kind: 'mythicBox', label: 'Mythic Box', icon: '🎁' })
   const objs: RoomObject[] = templates.map((t, i) => ({
     id: uid('o'), label: t.label, icon: t.icon, kind: t.kind, lit: false, container: null,
@@ -345,14 +357,40 @@ export function addObject(d: GameState, kind: ContainerKind, lit: boolean, label
   }
   const o: RoomObject = { id: uid('o'), label: label ?? def.label, icon: def.icon, kind, lit, container: container ?? null, x, y }
   run.room.push(o)
+  if (lit) markActivated(d, [o.id])
   return o
 }
 
-/** Scout success lights up 1–3 hidden objects. */
+/**
+ * Scout activation: 1-1-1 → 0 containers · low roll → 1 · solid roll → 2 · high roll / 6-6-6 → 3.
+ * `tier` is the Stage 2 outcome; `margin` = total − DC; `triple` the pip triple (if any).
+ */
+export function scoutActivations(tier: OutcomeTier, margin: number, triple: number | null) {
+  if (triple === 1 || tier === 'critFail') return 0
+  if (tier === 'critSuccess' || triple || margin >= 4) return 3
+  if (tier === 'success') return 2
+  return 1
+}
+
+/** Mark room objects as activated for the rest of the expedition (they can never be activated again). */
+export function markActivated(d: GameState, ids: string[]) {
+  const run = d.dungeon
+  if (!run) return
+  const set = new Set(run.activated ?? [])
+  ids.forEach((id) => set.add(id))
+  run.activated = [...set]
+}
+
+/** Activate up to `count` (max 3) dark containers that were never activated or looted this expedition. */
 export function lightObjects(d: GameState, count: number) {
-  const dark = rng.shuffle(d.dungeon?.room.filter((o) => !o.lit) ?? [])
-  dark.slice(0, count).forEach((o) => { o.lit = true })
-  return Math.min(count, dark.length)
+  const run = d.dungeon
+  if (!run || count <= 0) return 0
+  const done = new Set(run.activated ?? [])
+  const dark = rng.shuffle(run.room.filter((o) => !o.lit && !done.has(o.id) && !o.container))
+  const lit = dark.slice(0, Math.min(3, count))
+  lit.forEach((o) => { o.lit = true })
+  markActivated(d, lit.map((o) => o.id))
+  return lit.length
 }
 
 export function addToBag(d: GameState, it: ItemInstance) {
@@ -387,8 +425,9 @@ export function addXp(d: GameState, k: StatKey, v: number) {
   if (s.tier >= 20) s.xp = Math.min(s.xp, 99)
 }
 
-export function statUp(d: GameState, k: StatKey | 'random') {
-  const key = k === 'random' ? rng.pick(STAT_KEYS) : k
+/** `training`: a random pick uses TRAIN_STAT_WEIGHT (LUCK ≈ 1/3 of a combat stat). */
+export function statUp(d: GameState, k: StatKey | 'random', training = false) {
+  const key = k !== 'random' ? k : training ? rng.weighted(STAT_KEYS, (s) => TRAIN_STAT_WEIGHT[s]) : rng.pick(STAT_KEYS)
   const s = d.hero.stats[key]
   s.tier = clampTier(s.tier + 1)
   log(d, `⬆️ ${key} +1 tier → ${gradeOf(s.tier)}`)
@@ -543,10 +582,19 @@ export function recruit(d: GameState, homage = false, forced?: CompanionState) {
     }
     log(d, `🤝 ${m.name} (${RARITY_LABEL[r]} ${m.title}) joins: ${ABILITY_META[ability].icon} ${ABILITY_META[ability].passive}`)
   }
+  if (d.perks.includes('leadership')) applyLeadership(m)
   d.party.push(m)
   syncParty(d)
   editLegacy((l) => { if (!l.pastCompanions.some((p) => p.name === m.name)) l.pastCompanions.push({ defId: m.defId, name: m.name }) })
   return m
+}
+
+export function applyLeadership(m: CompanionState) {
+  if (m.led) return
+  m.led = true
+  m.maxHp = Math.round(m.maxHp * LEADERSHIP_MULT)
+  m.hp = Math.round(m.hp * LEADERSHIP_MULT)
+  m.atk = Math.round(m.atk * LEADERSHIP_MULT)
 }
 
 export function descendantOf(name: string): CompanionState {
@@ -587,9 +635,19 @@ export const bagCap = (d: GameState) => Math.min(BAG_MAX, (defOf(d.equipment.bag
 
 /**
  * Keeps the party consistent after every action: migrates PR 1 companions (strip `gear`, return the items,
- * assign an ability) and resizes the backpack to its capacity (overflow waits in Left Behind).
+ * assign an ability), enforces the 2-slot party cap (older states had 3–5: extras part ways, their pouch items
+ * return to you) and resizes the backpack to its capacity (overflow waits in Left Behind).
  */
 export function syncParty(d: GameState) {
+  if (!(d.partyCap > 0) || d.partyCap > PARTY_MAX) d.partyCap = PARTY_MAX
+  if (d.party.length > d.partyCap) {
+    const gone = d.party.slice(d.partyCap)
+    d.party = d.party.slice(0, d.partyCap)
+    for (const m of gone) {
+      m.pouch.filter((p): p is ItemInstance => !!p).forEach((it) => giveItem(d, it, `${m.name}'s pouch`))
+      log(d, `👋 ${m.name} parts ways — the party now has ${d.partyCap} companion slots.`)
+    }
+  }
   for (const m of d.party) {
     if (m.gear) {
       const items = Object.values(m.gear).filter((i): i is ItemInstance => !!i)

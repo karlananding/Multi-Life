@@ -94,7 +94,14 @@ export const SYMBOL_META: Record<ActionSymbol, { icon: string; label: string; co
   misfortune: { icon: '💀', label: 'Misfortune', color: 'text-fuchsia-300' },
 }
 
-export const rollHybrid = (source: HybridDie['source'], r: Rng = rng): HybridDie => ({ symbol: r.pick(SYMBOLS), pip: r.d6(), source })
+/**
+ * Face weights of the hybrid die's symbol. Training is rarer (stat growth used to dominate encounters);
+ * scouting and street events are the most common. Normalised: Combat 17.9% · Scout 21.4% · Train 8.9% ·
+ * Fortune 21.4% · Rest 16.1% · Misfortune 14.3%.
+ */
+export const SYMBOL_WEIGHT: Record<ActionSymbol, number> = { combat: 1, scout: 1.2, train: 0.5, fortune: 1.2, rest: 0.9, misfortune: 0.8 }
+export const rollSymbol = (r: Rng = rng): ActionSymbol => r.weighted(SYMBOLS, (s) => SYMBOL_WEIGHT[s])
+export const rollHybrid = (source: HybridDie['source'], r: Rng = rng): HybridDie => ({ symbol: rollSymbol(r), pip: r.d6(), source })
 export const roll3d6 = (r: Rng = rng) => [r.d6(), r.d6(), r.d6()]
 
 /** Entry roll; Cracked Fate makes a natural 666 slip half of the time. */
@@ -104,7 +111,7 @@ export function rollEntry(cracked: boolean, r: Rng = rng) {
   return d
 }
 
-/** Stage 1: TFT-style symbol duplicates (2 match ≈ 41.6%, 3 match ≈ 2.8% on 3 dice). */
+/** Stage 1: TFT-style symbol duplicates (weighted faces: 2 match ≈ 43.4%, 3 match ≈ 3.3% on 3 dice). */
 export function evaluateSymbols(dice: HybridDie[]): Synergy {
   const counts = new Map<ActionSymbol, number>()
   dice.forEach((d) => counts.set(d.symbol, (counts.get(d.symbol) ?? 0) + 1))
@@ -125,6 +132,8 @@ const SYNERGY_LABEL: Record<ActionSymbol, [string, string]> = {
   misfortune: ['A trap springs!', 'Calamity: curse + elite ambush!'],
 }
 
+/** Indices of the 3 dice that count for Stage 2 (highest pips; ties keep die order), in die order. */
+export const stageDiceIdx = (dice: HybridDie[]) => dice.map((d, i) => ({ p: d.pip, i })).sort((a, b) => b.p - a.p || a.i - b.i).slice(0, 3).map((x) => x.i).sort((a, b) => a - b)
 /** The 3 pips used for Stage 2 (with a 4th die, the best 3 count). */
 export const stagePips = (dice: HybridDie[]) => dice.map((d) => d.pip).sort((a, b) => b - a).slice(0, 3)
 
@@ -165,7 +174,7 @@ export function rollCardRarity(luckMult: number, r: Rng = rng): CardRarity {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 6-tier drop tables (LUCK loot multiplier 1.0× at F → 3.2× cap at S+)
+// 6-tier drop tables (LUCK loot multiplier 1.0× at F → 1.8× cap at S+, diminishing returns)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'unique', 'legendary', 'mythic']
@@ -173,14 +182,14 @@ export const rarityIndex = (r: Rarity) => RARITIES.indexOf(r)
 export const rarityAt = (i: number): Rarity => RARITIES[Math.max(0, Math.min(5, i))]
 
 export const DROP_TABLES: Record<DropTableId, Record<Rarity, number>> = {
-  // Per-item weights at LUCK F. A whole standard room (with its occasional Rare Safe) lands on the design
-  // table ≈ Common 53.5% · Rare 23% · Epic 14% · Unique 7% · Legendary 1% · Mythic 0.5%. LUCK multiplies the
-  // top weights (Legendary/Mythic ×L, Unique/Epic ×√L) and renormalises: S+ (×3.2) → Legendary 3.2% · Mythic 1.6%.
-  standard: { common: 56.5, rare: 21.5, epic: 14, unique: 6.5, legendary: 1, mythic: 0.5 },
-  // Rare Safe: no Commons, but still a sane Legendary weight (it shows up in ordinary rooms)
+  // Per-item weights at LUCK F. Every ordinary container slot (Common … Legendary containers alike) rolls the
+  // dungeon's base table — bigger containers only have more slots. LUCK multiplies the top weights
+  // (Legendary/Mythic ×L, Unique/Epic ×√L) and renormalises: S+ (×1.8) → Legendary 1.8% · Mythic 0.9%.
+  standard: { common: 53.5, rare: 23, epic: 15, unique: 7, legendary: 1, mythic: 0.5 },
+  // Legacy table (no container uses it any more; kept so old references still resolve)
   rareSafe: { common: 0, rare: 63, epic: 25, unique: 10.4, legendary: 1.2, mythic: 0.4 },
   // High-Risk dungeons (Military Base, Bio Lab, Area 51) roll every container here:
-  // Mythic 3.5% / Legendary 10% at F → 11.2% / 32% at LUCK S+. Only offered from expedition 3 (see DUNGEON_DRAW).
+  // Mythic 3.5% / Legendary 10% at F → 6.3% / 18% at LUCK S+. Only offered from expedition 3 (see DUNGEON_DRAW).
   highRarity: { common: 20, rare: 30, epic: 22.5, unique: 14, legendary: 10, mythic: 3.5 },
   // 666 Secret Room: Mythic 10%
   secret: { common: 0, rare: 22, epic: 25, unique: 25, legendary: 18, mythic: 10 },
@@ -192,9 +201,12 @@ export const DROP_TABLES: Record<DropTableId, Record<Rarity, number>> = {
 export const crackPenalty = (rerolls: number) => (rerolls >= 5 ? 0.45 : rerolls === 4 ? 0.6 : rerolls === 3 ? 0.75 : 1)
 
 /** Hard cap on the LUCK loot multiplier (reached at S+). */
-export const LUCK_CAP = 3.2
-/** Loot luck is linear in grade, decoupled from the exponential combat power curve. Anchors: F 1.0× · B 1.7× · A 2.4× · S+ 3.2×. */
-const LUCK_ANCHORS: [number, number][] = [[1, 1], [13, 1.7], [16, 2.4], [20, LUCK_CAP]]
+export const LUCK_CAP = 1.8
+/**
+ * Loot luck has diminishing returns per grade, decoupled from the exponential combat power curve.
+ * Anchors (tier index → ×): F 1.00 · E 1.20 · D 1.36 · C 1.50 · B 1.61 · A 1.70 · S 1.75 · S+ 1.80 (cap).
+ */
+export const LUCK_ANCHORS: [number, number][] = [[1, 1], [4, 1.2], [7, 1.36], [10, 1.5], [13, 1.61], [16, 1.7], [19, 1.75], [20, LUCK_CAP]]
 export function luckForTier(tier: number) {
   if (tier <= LUCK_ANCHORS[0][0]) return 1
   for (let i = 1; i < LUCK_ANCHORS.length; i++) {
@@ -205,7 +217,7 @@ export function luckForTier(tier: number) {
   return LUCK_CAP
 }
 
-/** LUCK effective power → loot multiplier (1.0× at F … 3.2× at S+), then the reroll-crack penalty. */
+/** LUCK effective power → loot multiplier (1.0× at F … 1.8× at S+), then the reroll-crack penalty. */
 export function luckMultiplier(lukPower: number, rerolls: number) {
   const tier = Math.log2(Math.max(lukPower, 0.01)) * 3 + 1
   return luckForTier(tier) * crackPenalty(rerolls)
@@ -293,8 +305,9 @@ export interface SynthPlan {
   jokers: number
 }
 
-/** LUK moves up to +10 points from Fail to Success. */
-export const synthLuckBonus = (luckMult: number) => Math.max(0, Math.min(10, Math.round((luckMult - 1) * 8)))
+/** LUK moves up to +5 points from Fail to Success (reached at the 1.8× cap). */
+export const SYNTH_LUCK_MAX = 5
+export const synthLuckBonus = (luckMult: number) => Math.max(0, Math.min(SYNTH_LUCK_MAX, Math.round((luckMult - 1) * (SYNTH_LUCK_MAX / (LUCK_CAP - 1)))))
 
 export function planSynthesis(defs: ItemDef[], luckMult: number): SynthPlan | null {
   if (defs.length !== 2 && defs.length !== 3) return null

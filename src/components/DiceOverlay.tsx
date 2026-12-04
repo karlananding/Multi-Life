@@ -1,6 +1,6 @@
 import type { DungeonRun, HybridDie } from '../types/game'
 import type { Bound } from '../game/bind'
-import { SYMBOL_META } from '../utils/engine'
+import { SYMBOL_META, stageDiceIdx } from '../utils/engine'
 import PixelDie from './PixelDie'
 
 const SOURCE_TAG: Record<HybridDie['source'], string> = { hero: '', companion: '🤝', relic: '🎲' }
@@ -23,13 +23,16 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
   const dice = run.dice ?? []
   const syn = run.synergy
   const canSwap = !!run.companionDie && !run.swapUsed
+  // 4+ dice (relic bonus die, companion die) shrink to 128px and wrap so nothing clips inside the stage
+  const many = dice.length + (run.companionDie ? 1 : 0) >= 4
+  const used = new Set(stageDiceIdx(dice))
   return (
-    <div className="overlay-in absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-[2px]">
+    <div className="overlay-in absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-black/70 py-2 backdrop-blur-[2px]">
       <div className="text-sm font-bold uppercase tracking-[0.3em] text-slate-300">Stage 1 · Symbol Synergy</div>
-      <div className="flex items-end gap-12 px-16 py-2">
+      <div className={`flex max-w-full flex-wrap items-end justify-center px-6 py-1 ${many ? 'gap-6' : 'gap-12'}`}>
         {dice.map((d, i) => (
-          <div key={`${i}-${d.symbol}-${d.pip}`} className="flex flex-col items-center gap-1">
-            <HybridDieView die={d} crack={crack} glow={!!syn?.symbol && d.symbol === syn.symbol}
+          <div key={`${i}-${d.symbol}-${d.pip}`} className={`flex flex-col items-center gap-1 ${dice.length > 3 && !used.has(i) ? 'opacity-50' : ''}`} title={dice.length > 3 && !used.has(i) ? 'Spare die: lowest pip, deals no card' : undefined}>
+            <HybridDieView die={d} size={many ? 128 : 192} crack={crack} glow={!!syn?.symbol && d.symbol === syn.symbol}
               onClick={canSwap ? () => act.swapCompanionDie(i) : undefined} />
             {gambler && !run.nudgeUsed && (
               <div className="flex gap-1">
@@ -40,7 +43,7 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
           </div>
         ))}
         {run.companionDie && (
-          <div className="ml-4 flex flex-col items-center gap-1 border-l border-slate-600 pl-4">
+          <div className="flex flex-col items-center gap-1 border-l border-slate-600 pl-4">
             <span className="text-xs text-indigo-300">Companion die (own palette)</span>
             <HybridDieView die={run.companionDie} size={128} crack={0} />
             <span className="text-xs text-slate-400">{canSwap ? 'Click a die to swap' : 'Swapped'}</span>
@@ -51,7 +54,7 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
         {syn?.symbol ? `${SYMBOL_META[syn.symbol].icon} ×${syn.count} — ${syn.label}` : 'No matching symbols'}
       </div>
       {gambler && <div className="text-xs text-purple-300">🎰 {gambler}: {run.nudgeUsed ? 'nudge spent this dungeon' : 'one free ±1 pip nudge this dungeon (20% risk of being caught)'}</div>}
-      <div className="text-sm text-slate-300">Pips for Stage 2: <b className="text-white">{[...dice].map((d) => d.pip).sort((a, b) => b - a).slice(0, 3).join(' · ')}</b> <span className="text-slate-500">(666 crit · 111 fumble · 222–555 jackpots)</span></div>
+      <div className="text-sm text-slate-300">Cards: <b className="text-white">{[...used].map((i) => SYMBOL_META[dice[i].symbol].icon).join(' ')}</b> (one per die) · Pips for Stage 2: <b className="text-white">{[...dice].map((d) => d.pip).sort((a, b) => b - a).slice(0, 3).join(' · ')}</b> <span className="text-slate-500">(666 crit · 111 fumble · 222–555 jackpots)</span></div>
       <div className="flex gap-3">
         <button onClick={act.pushLuck} disabled={run.rerollsLeft <= 0} className="rounded-lg border border-amber-500 bg-amber-950 px-4 py-2 font-bold text-amber-200 hover:bg-amber-900 disabled:opacity-30">🎲 Push your luck — reroll all ({run.rerollsLeft}/3 left · 💀💀 = trap)</button>
         <button onClick={act.confirmDice} className="rounded-lg bg-cyan-600 px-6 py-2 text-lg font-black hover:bg-cyan-500">Draw Cards →</button>

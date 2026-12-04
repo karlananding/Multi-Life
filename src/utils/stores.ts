@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { EquipSlot, ItemInstance } from '../types/game'
 import { DICE_SKINS, type DiceSkin } from './ui'
+import type { RollShow } from '../game/rules'
 
 /** Tiny external store (no refs during render, no context boilerplate). */
 function createStore<T>(initial: T) {
@@ -70,3 +71,12 @@ export const endDrag = () => dragStore.set(null)
 export function readDrag(e: { dataTransfer: DataTransfer }): DragSrc | null {
   try { return JSON.parse(e.dataTransfer.getData('text/plain')) as DragSrc } catch { return null }
 }
+
+// ── Full-screen dice roll queue (one roll at a time; click / Space / Enter skips) ─
+export type QueuedRoll = RollShow & { id: number }
+let rollId = 0
+export const rollStore = createStore<QueuedRoll[]>([])
+export const useRolls = () => useSyncExternalStore(rollStore.subscribe, rollStore.get)
+/** Queue a roll; keeps at most 3 waiting so rapid clicks never build a backlog. */
+export function enqueueRoll(r: RollShow) { rollStore.set([...rollStore.get(), { ...r, id: ++rollId }].slice(-3)) }
+export function dequeueRoll(id: number) { rollStore.set(rollStore.get().filter((x) => x.id !== id)) }

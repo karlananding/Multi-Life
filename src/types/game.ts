@@ -340,6 +340,8 @@ export interface CompanionState {
   /** Companion rarity picks which tier of passive ability they bring */
   rarity: Rarity
   ability: CompanionAbility
+  /** Leadership blessing already applied (+30% HP/ATK) */
+  led?: boolean
   /** Legacy (PR 1 prototype): companion gear slots — migrated back to the bag on load */
   gear?: Partial<Record<EquipSlot, ItemInstance | null>>
 }
@@ -498,6 +500,8 @@ export interface DungeonRun {
   route: Route | null
   /** Containers opened in the current room */
   opened: Record<string, ContainerInstance>
+  /** Room-object ids already activated (lit) or looted this expedition — never activated twice */
+  activated?: string[]
   /** Nodes fully resolved in this dungeon (early extraction unlocks after 5) */
   nodesCleared: number
   /** Dice rerolls left this expedition (3 max; Unique+ potions restore them) */
