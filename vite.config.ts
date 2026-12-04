@@ -13,7 +13,16 @@ export default defineConfig({
   optimizeDeps: {
     entries: ['index.html'],
   },
+  // Bind to IPv4 explicitly. On some Windows setups Node resolves "localhost" to ::1 only, so a
+  // browser, proxy or VPN that reaches localhost as 127.0.0.1 gets "connection refused".
+  // Browsers fall back from ::1 to 127.0.0.1, so http://localhost:5173/ keeps working.
   server: {
+    host: '127.0.0.1',
+    port: 5173,
     watch: { ignored: HEAVY_ASSET_DIRS },
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
   },
 })
