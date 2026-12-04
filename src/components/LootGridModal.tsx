@@ -97,7 +97,7 @@ export default function LootGridModal(p: Props) {
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={p.onClose}>
-      <div className={`flex max-h-[94vh] gap-5 overflow-y-auto rounded-xl border-[3px] bg-slate-900 p-5 ${cs.border}`} style={{ boxShadow: `0 0 40px ${cs.hex}55` }} onClick={(e) => e.stopPropagation()}>
+      <div className={`flex max-h-[808px] gap-5 overflow-y-auto rounded-xl border-[3px] bg-slate-900 p-5 ${cs.border}`} style={{ boxShadow: `0 0 40px ${cs.hex}55` }} onClick={(e) => e.stopPropagation()}>
         <div className="flex flex-col items-center gap-2">
           <div className="flex items-center gap-2 text-lg font-bold tracking-wide" style={{ color: cs.hex, textShadow: `0 0 8px ${cs.hex}88` }}>
             <img src={propFor(c.kind, c.label)} alt="" width={48} height={48} className="pixelated" />{c.label} <span className="text-slate-500">{c.cols}×{c.rows}</span>

@@ -16,7 +16,7 @@ export default function InspectorModal({ g, act, target, onClose }: { g: GameSta
   const drag = useDrag()
   const shell = (body: ReactNode, title: string, border: string) => (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose}>
-      <div className={`overlay-in max-h-[92vh] w-[720px] overflow-y-auto rounded-xl border-2 bg-slate-900 p-5 shadow-2xl ${border}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`overlay-in max-h-[790px] w-[720px] overflow-y-auto rounded-xl border-2 bg-slate-900 p-5 shadow-2xl ${border}`} onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between"><div className="text-xl font-black text-cyan-300">{title}</div><button onClick={onClose} className="rounded bg-slate-700 px-3 py-1 text-sm hover:bg-slate-600">Close ✕</button></div>
         {body}
       </div>

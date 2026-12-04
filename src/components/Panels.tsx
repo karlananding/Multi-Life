@@ -86,7 +86,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
     const canExtract = run.nodesCleared >= 4 && !atExit
     return (
       <div className="flex h-full gap-3">
-        <div className="flex w-64 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-center">
+        <div className="flex w-52 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-center">
           {atExit ? (
             <>
               <div className="text-base text-red-200">The exit is guarded.</div>
@@ -110,18 +110,18 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
           ) : <div className="text-sm text-slate-400">Read your dice…</div>}
           {canExtract && <Btn onClick={act.extractEarly} cls="mt-1 w-full bg-slate-700">🏃 Extract early (no clear bonus)</Btn>}
         </div>
-        <div className="flex flex-1 gap-2">
+        <div className="flex min-w-0 flex-1 gap-2">
           {run.stage === 'cards' && run.cards ? run.cards.map((c, i) => {
             const st = CARD_RARITY_STYLE[c.rarity]
             return (
               <button key={`${run.step}-${c.id}-${i}`} onClick={() => act.chooseCard(i)}
-                className={`flex flex-1 animate-pop flex-col rounded-xl border-[3px] bg-gradient-to-b from-slate-800 to-slate-950 p-3 text-left transition hover:-translate-y-1 hover:border-cyan-300 ${st.border} ${st.glow}`}
+                className={`flex min-w-0 flex-1 animate-pop flex-col overflow-hidden rounded-xl border-[3px] bg-gradient-to-b from-slate-800 to-slate-950 p-2 text-left transition hover:-translate-y-1 hover:border-cyan-300 ${st.border} ${st.glow}`}
                 style={{ animationDelay: `${i * 0.08}s` }}>
-                <div className="flex justify-between text-xs uppercase"><span className={SYMBOL_META[c.symbol].color}>{SYMBOL_META[c.symbol].icon} {SYMBOL_META[c.symbol].label}</span><span className={st.text}>{st.label}</span></div>
-                <div className="my-1 text-center text-5xl">{c.icon}</div>
-                <div className="text-lg font-bold leading-tight">{c.title}</div>
-                <div className="flex-1 text-sm text-slate-400">{c.text}</div>
-                <div className="mt-1 text-sm text-cyan-300">🎲 pips + {c.stat} vs DC {c.dc}</div>
+                <div className="flex justify-between gap-1 text-[10px] uppercase leading-tight"><span className={`truncate ${SYMBOL_META[c.symbol].color}`}>{SYMBOL_META[c.symbol].icon} {SYMBOL_META[c.symbol].label.split(' / ')[0]}</span><span className={`shrink-0 ${st.text}`}>{st.label}</span></div>
+                <div className="my-1 text-center text-4xl">{c.icon}</div>
+                <div className="text-base font-bold leading-tight">{c.title}</div>
+                <div className="flex-1 text-xs text-slate-400">{c.text}</div>
+                <div className="mt-1 text-xs text-cyan-300">🎲 pips + {c.stat} vs DC {c.dc}</div>
               </button>
             )
           }) : run.stage === 'result' ? (
@@ -132,7 +132,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
             </div>
           ) : (
             <div className="flex flex-1 flex-col justify-center gap-1 rounded-xl border border-dashed border-slate-700 p-3 text-sm text-slate-400">
-              <div><b className="text-slate-200">Stage 1:</b> 2 matching symbols (≈41.6%) upgrade the room — e.g. 🔍🔍 spawns a Rare Safe; 3 matching (≈2.8%) is a major upgrade — 🔍🔍🔍 a High-Tier Vault.</div>
+              <div><b className="text-slate-200">Stage 1:</b> 2 matching symbols (≈43.4%) upgrade the room — e.g. 🔍🔍 spawns a Rare Safe; 3 matching (≈3.3%) is a major upgrade — 🔍🔍🔍 a High-Tier Vault.</div>
               <div><b className="text-slate-200">Stage 2:</b> 6-6-6 Critical Success · 1-1-1 Critical Fail · 2-2-2…5-5-5 Jackpots · otherwise pips + stat vs DC (Crit / Success / Normal / Fail).</div>
               <div className="text-xs">Card pool: {CARDS.length} encounters across 6 symbols. LUK raises Rare & Epic card odds.</div>
             </div>
@@ -147,8 +147,8 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
     const boss = c.enemies.some((e) => e.boss && e.hp > 0)
     return (
       <div className="flex h-full gap-3">
-        <div className="flex flex-1 flex-col gap-2">
-          <div className="flex items-center gap-2 text-sm text-slate-400">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-400">
             <span className="font-bold uppercase text-slate-300">Turn {c.turn}</span>
             {c.kind !== 'normal' && <span className="rounded bg-red-800 px-1.5 text-xs uppercase text-red-100">{c.kind}</span>}
             {c.preemptiveCrit && <span className="text-amber-300">Bloodlust: first hit crits</span>}
@@ -173,12 +173,15 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
             {g.inventory.map((it, i) => { const d = defOf(it); return d?.category === 'consumable' ? <Btn key={i} onClick={() => act.useInv(i)} cls="bg-pink-800">{d.icon} {d.name}</Btn> : null })}
           </div>
         </div>
-        <div className="w-72 shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs text-slate-400">
-          <div className="mb-1 font-bold text-slate-300">Faces</div>
-          <div>⚔️ Attack (STR) · 🔮 Skill (INT, 3 MP) · 🌀 Element ({dv.element}) · 🛡️ Defend → block · 💥 Crit ×2/×4/×10 · · Miss</div>
-          <div className="mt-1">Matching faces chain: pair ×2, triple ×4, four ×10 (per die).</div>
-          <div className="mt-1">🔥+🌪️ Firestorm AoE · 💧+⚡ Electrocute stun+crit · 🔥+💧 Steam armor-shred</div>
-        </div>
+        {/* Face legend (hidden with a 4th relic die so the 128px dice keep integer scale and fit the 760px stage) */}
+        {c.dice.length <= 3 && (
+        <div className="w-48 shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs text-slate-400">
+            <div className="mb-1 font-bold text-slate-300">Faces</div>
+            <div>⚔️ Attack (STR) · 🔮 Skill (INT, 3 MP) · 🌀 Element ({dv.element}) · 🛡️ Defend → block · 💥 Crit ×2/×4/×10 · · Miss</div>
+            <div className="mt-1">Matching faces chain: pair ×2, triple ×4, four ×10 (per die).</div>
+            <div className="mt-1">🔥+🌪️ Firestorm AoE · 💧+⚡ Electrocute stun+crit · 🔥+💧 Steam armor-shred</div>
+          </div>
+        )}
       </div>
     )
   }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { EquipSlot, ItemInstance } from '../types/game'
 import { DICE_SKINS, type DiceSkin } from './ui'
+import { toFrame } from './frame'
 
 /** Tiny external store (no refs during render, no context boilerplate). */
 function createStore<T>(initial: T) {
@@ -45,7 +46,7 @@ export function tipHandlers(item: ItemInstance | null | undefined) {
   return {
     onMouseEnter: (e: { currentTarget: Element }) => {
       if (!item) return
-      const r = e.currentTarget.getBoundingClientRect()
+      const r = toFrame(e.currentTarget.getBoundingClientRect())
       tipStore.set({ item, x: r.right + 8, y: r.top, left: r.left - 8 })
     },
     onMouseLeave: () => tipStore.set(null),
@@ -70,3 +71,8 @@ export const endDrag = () => dragStore.set(null)
 export function readDrag(e: { dataTransfer: DataTransfer }): DragSrc | null {
   try { return JSON.parse(e.dataTransfer.getData('text/plain')) as DragSrc } catch { return null }
 }
+
+// ── Synthesis workbench (opened from the backpack button or the right-wing bookmark tab) ───
+export const synthOpenStore = createStore(false)
+export const useSynthOpen = () => useSyncExternalStore(synthOpenStore.subscribe, synthOpenStore.get)
+export const setSynthOpen = (v: boolean) => synthOpenStore.set(v)

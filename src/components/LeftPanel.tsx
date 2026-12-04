@@ -6,9 +6,10 @@ import { ABILITY_META, defOf, firstFree, heroLayers, spriteLayers } from '../gam
 import { STAT_KEYS } from '../game/persist'
 import { scrapValue, sellPrice } from '../game/actions'
 import { ELEMENT_META, effectiveGrade, effectivePower, gradeColor, gradeLabel, gradeOf, planSynthesis, rarityIndex, synthCompatible } from '../utils/engine'
-import { ITEM_MAP, PERKS, PET_SPRITE } from '../data/modernData'
+import { ITEM_MAP, PET_SPRITE } from '../data/modernData'
 import { RARITY_STYLE, SLOT_ICON, itemStatLine, pct } from '../utils/ui'
-import { endDrag, readDrag, startDrag, useDrag } from '../utils/stores'
+import { endDrag, readDrag, setSynthOpen, startDrag, useDrag, useSynthOpen } from '../utils/stores'
+import { BOTTOM_H, COL_SIDE } from '../utils/frame'
 import { Bar, Btn, ItemSlot } from './common'
 import PixelDie from './PixelDie'
 import PixelSprite from './PixelSprite'
@@ -32,7 +33,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
   const [sel, setSel] = useState<number | null>(null)
   const [mats, setMats] = useState<number[]>([])
   const [inspect, setInspect] = useState<number | 'pet' | null>(null)
-  const [synthOpen, setSynthOpen] = useState(false)
+  const synthOpen = useSynthOpen()
   const [behindOpen, setBehindOpen] = useState(false)
   const [scrapMax, setScrapMax] = useState<Rarity>('common')
   const [scrapConfirm, setScrapConfirm] = useState(false)
@@ -99,9 +100,9 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
   const scrapCoins = scrapList.reduce((s, d) => s + scrapValue(d!, g), 0)
 
   return (
-    <aside className="flex w-[26%] min-w-[300px] max-w-[400px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-slate-800 bg-slate-900/60 p-1.5 text-sm">
+    <aside className="flex h-full shrink-0 flex-col gap-1.5 overflow-hidden border-r border-slate-800 bg-slate-900/60 p-1.5 text-sm" style={{ width: COL_SIDE }}>
       {/* Hero: sprite · name · HP/MP · derived line · blessings & curses (inline chips) */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+      <section className="shrink-0 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
         <div className="flex items-center gap-2">
           <div className="flex h-[60px] w-[40px] shrink-0 items-end justify-center overflow-hidden rounded bg-slate-900">
             <SheetSprite sheet={g.hero.sheet} scale={1} fallback={<PixelSprite layers={heroLayers(g.hero.palette, g.equipment)} scale={2} />} />
@@ -111,7 +112,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
               <span className="truncate text-base font-black leading-tight">{g.hero.name}</span>
               <span className={`shrink-0 rounded px-1 text-[10px] font-bold uppercase ${RARITY_STYLE[g.hero.birth].text} ${RARITY_STYLE[g.hero.birth].bg}`} title="Birth rarity">{g.hero.birth}</span>
             </div>
-            <div className="flex gap-2 text-xs"><span className="text-yellow-300">🪙 {g.coins}</span><span className={ELEMENT_META[g.hero.element].color}>{ELEMENT_META[g.hero.element].icon} {ELEMENT_META[g.hero.element].psychic}</span></div>
+            <div className="flex gap-2 text-xs"><span className={ELEMENT_META[g.hero.element].color}>{ELEMENT_META[g.hero.element].icon} {ELEMENT_META[g.hero.element].psychic}</span></div>
             <div className="mt-0.5 text-[11px] text-slate-400">ATK {dv.atk} · DEF {dv.def} · SKL {dv.skill} · EVA {Math.round(dv.evade)}%</div>
           </div>
         </div>
@@ -119,22 +120,10 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
           <Bar label="HP" v={g.hero.hp} max={dv.maxHp} cls="bg-rose-500" />
           <Bar label="MP" v={g.hero.mp} max={dv.maxMp} cls="bg-sky-500" />
         </div>
-        {(g.hero.badges.length > 0 || g.perks.length > 0) && (
-          <div className="mt-1 flex flex-wrap gap-0.5" aria-label="Blessings & Curses">
-            {g.perks.map((p) => { const pk = PERKS.find((x) => x.id === p); return <span key={p} title={`${pk?.name ?? p}: ${pk?.desc ?? ''}`} className="rounded border border-amber-500/60 bg-amber-950/60 px-1 text-[11px] text-amber-200">✨{pk?.icon}</span> })}
-            {g.hero.badges.map((b) => (
-              <span key={b.id} title={`${b.name}: ${b.desc}${b.kind === 'curse' ? (b.deep ? '\nDeep curse: only a Blessing encounter or a Legendary+ potion cleanses it.' : `\nTemporary: lifts in ${b.turns ?? '?'} rooms or when you leave the dungeon.`) : ''}`}
-                className={`rounded px-1 text-[11px] ${b.kind === 'curse' ? (b.deep ? 'border border-red-500 bg-red-950 text-red-200' : 'bg-red-900/50 text-red-200') : b.kind === 'injury' ? 'bg-orange-900/70 text-orange-200' : 'bg-emerald-900/70 text-emerald-200'}`}>
-                {b.kind === 'curse' ? '☠' : b.kind === 'injury' ? '🩼' : '✦'} {b.name}
-                {b.kind === 'curse' && (b.deep ? <b className="ml-0.5 text-[9px] text-red-400">DEEP</b> : <span className="ml-0.5 text-[9px] text-red-300">⏳{b.turns ?? '?'}</span>)}
-              </span>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Stats (1×5 vertical) + the single equipped die */}
-      <section className="flex gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+      <section className="flex shrink-0 gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
         <div className="flex flex-1 flex-col gap-0.5">
           {STAT_KEYS.map((k) => {
             const s = g.hero.stats[k]
@@ -162,21 +151,21 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
       </section>
 
       {/* Equipment doll + the 3 relics as a 1×3 column right beside it */}
-      <section className="flex items-center justify-center gap-3 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+      <section className="flex shrink-0 items-center justify-center gap-3 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
         <div className="relative grid w-fit grid-cols-3 gap-1" aria-label="Equipment">
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[88px] leading-none text-slate-800/60">🧍</div>
           {doll.map((s, i) => s ? (
-            <ItemSlot key={i} it={g.equipment[s]} label={s === 'accessory' ? 'acc.' : s} icon={SLOT_ICON[s]} size="h-11 w-11" onClick={() => act.unequip(s)}
+            <ItemSlot key={i} it={g.equipment[s]} label={s === 'accessory' ? 'acc.' : s} icon={SLOT_ICON[s]} size="h-10 w-10" onClick={() => act.unequip(s)}
               ring={dragCat === s ? 'drop-ok' : ''}
               drag={{
                 onStart: (e) => startDrag(e, { from: 'equip', slot: s }), onEnd: endDrag, onOver: allow,
                 onDrop: (e) => { const src = readDrag(e); endDrag(); if (src?.from === 'inv') act.equipToSlot(src.idx, s) },
               }} />
-          ) : <div key={i} className="h-11 w-11" />)}
+          ) : <div key={i} className="h-10 w-10" />)}
         </div>
         <div className="flex flex-col items-center gap-1 border-l border-slate-800 pl-3" aria-label="Relics">
           {g.relics.map((r, i) => (
-            <ItemSlot key={i} it={r} label="relic" icon="🔮" size="h-11 w-11" onClick={() => act.unequipRelic(i)} ring={dragCat === 'relic' ? 'drop-ok' : ''}
+            <ItemSlot key={i} it={r} label="relic" icon="🔮" size="h-10 w-10" onClick={() => act.unequipRelic(i)} ring={dragCat === 'relic' ? 'drop-ok' : ''}
               drag={{
                 onStart: (e) => startDrag(e, { from: 'relic', idx: i }), onEnd: endDrag, onOver: allow,
                 onDrop: (e) => { const src = readDrag(e); endDrag(); if (src?.from === 'inv') act.equipRelicAt(src.idx, i) },
@@ -186,7 +175,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
       </section>
 
       {/* Party & pet (one row; click to inspect passives) */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
+      <section className="shrink-0 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5">
         <div className="mb-0.5 text-[11px] font-bold uppercase text-slate-400">Party ({g.party.length}/{g.partyCap}) & Pet <span className="font-normal normal-case text-slate-600">— click to inspect</span></div>
         <div className="grid grid-cols-3 gap-1">
           {g.party.map((m, i) => {
@@ -220,7 +209,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
       </section>
 
       {/* Backpack 4×6 */}
-      <section className="rounded-lg border border-slate-800 bg-slate-950/70 p-1.5" onDragOver={(e) => drag && drag.from !== 'inv' && e.preventDefault()} onDrop={dropOnBag}>
+      <section className="shrink-0 rounded-lg border border-slate-800 bg-slate-950/70 p-1.5" onDragOver={(e) => drag && drag.from !== 'inv' && e.preventDefault()} onDrop={dropOnBag}>
         <div className="mb-1 flex items-center gap-1">
           <span className="min-w-0 flex-1 truncate text-[11px] font-bold uppercase text-slate-400" title="Drag to move / equip · drop onto a matching copy to synthesize · double-click to equip · right-click to use">{defOf(g.equipment.bag)?.name ?? 'Pocket'} ({g.inventory.filter(Boolean).length}/{g.inventory.length})</span>
           {g.leftBehind.length > 0 && <button onClick={() => setBehindOpen(true)} className="rounded bg-slate-700 px-1.5 py-0.5 text-[11px] hover:bg-slate-600" title="Left Behind — reopen any time">📦 {g.leftBehind.length}</button>}
@@ -237,7 +226,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
         </div>
         <div className="grid grid-cols-4 gap-1">
           {g.inventory.slice(0, 24).map((it, i) => (
-            <ItemSlot key={i} it={it} size="h-10 w-full" onClick={() => click(i)}
+            <ItemSlot key={i} it={it} size="h-9 w-full" onClick={() => click(i)}
               onDouble={() => { const d = defOf(it); if (d && EQUIPPABLE.includes(d.category)) { act.equipInv(i); clear() } }}
               onContext={() => { if (defOf(it)?.category === 'consumable') { act.useInv(i); clear() } }}
               ring={`${sel === i ? 'ring-2 ring-white' : ''} ${mats.includes(i) ? 'ring-2 ring-fuchsia-400' : ''} ${canMat(i) && !mats.includes(i) ? 'animate-pulse' : ''} ${invRing(i)}`}
@@ -248,7 +237,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
 
       {/* Selected item: floating card beside the panel (takes no panel height) */}
       {selDef && sel !== null && (
-        <div className="fixed z-40 w-80 rounded-lg border-2 border-slate-600 bg-slate-900/95 p-2 shadow-2xl" style={{ left: 'calc(clamp(300px, 26vw, 400px) + 8px)', bottom: 'calc(max(36vh, 250px) + 8px)' }}>
+        <div className="fixed z-40 w-80 rounded-lg border-2 border-slate-600 bg-slate-900/95 p-2 shadow-2xl" style={{ left: COL_SIDE + 8, bottom: BOTTOM_H + 8 }}>
           <div className="flex items-start justify-between gap-2">
             <div className={`font-bold ${RARITY_STYLE[selDef.rarity].text}`}>{selDef.icon} {selDef.name} <span className="text-xs uppercase text-slate-500">{RARITY_STYLE[selDef.rarity].label} {selDef.category}</span></div>
             <button onClick={clear} className="rounded bg-slate-700 px-1.5 text-xs hover:bg-slate-600" aria-label="Close item card">✕</button>
@@ -281,7 +270,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
               <div className="text-base font-black">📦 Left Behind ({g.leftBehind.length}) — reopen any time</div>
               <button onClick={() => setBehindOpen(false)} className="rounded bg-slate-700 px-3 py-1 text-sm hover:bg-slate-600">Close ✕</button>
             </div>
-            <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+            <div className="flex max-h-[516px] flex-col gap-1 overflow-y-auto">
               {g.leftBehind.map((c) => (
                 <button key={c.id} onClick={() => { setBehindOpen(false); act.openLeftBehind(c.id) }} disabled={!!g.combat} className="flex items-center justify-between rounded border border-slate-800 px-2 py-1 text-left text-sm hover:bg-slate-800 disabled:opacity-40">
                   <span className="truncate">{c.label}</span>
@@ -296,7 +285,7 @@ export default function LeftPanel({ g, dv, act, rerolls }: Props) {
       {inspect !== null && <InspectorModal g={g} act={act} target={inspect} onClose={() => setInspect(null)} />}
       {synthOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={() => setSynthOpen(false)}>
-          <div className="overlay-in max-h-[88vh] w-[560px] overflow-y-auto rounded-xl border-2 border-fuchsia-500 bg-slate-900 p-5 shadow-[0_0_40px_rgba(232,121,249,0.35)]" onClick={(e) => e.stopPropagation()}>
+          <div className="overlay-in max-h-[756px] w-[560px] overflow-y-auto rounded-xl border-2 border-fuchsia-500 bg-slate-900 p-5 shadow-[0_0_40px_rgba(232,121,249,0.35)]" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between">
               <div className="text-xl font-black text-fuchsia-300">⚗️ Synthesis</div>
               <button onClick={() => setSynthOpen(false)} className="rounded bg-slate-700 px-3 py-1 text-sm hover:bg-slate-600">Close ✕</button>

@@ -46,10 +46,9 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
   const sceneOk = !!useImage(sceneKey ? sceneUrl(sceneKey) : undefined)
   const tint = dungeon?.backdrop ?? 'from-slate-900 via-slate-950 to-indigo-950'
   const showRoom = !!run && !g.combat && (g.phase === 'explore' || g.phase === 'tutorial')
-  const lines = g.log.slice(-5)
 
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#04060b] px-4 py-6 pr-12">
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-[#04060b] p-2">
     <div className={`relative h-full w-full max-w-[1200px] overflow-hidden rounded-xl border-2 border-slate-700/80 bg-gradient-to-br shadow-[0_0_40px_rgba(0,0,0,0.8),inset_0_0_30px_rgba(0,0,0,0.6)] ${tint} ${j.shake ? 'animate-shake' : ''} ${j.freeze ? 'hitstop' : ''}`}>
       <SceneBackdrop scene={sceneKey} tint={tint} />
       {!sceneOk && <div className="pointer-events-none absolute inset-x-0 top-14 text-center text-5xl tracking-[1em] opacity-20">{dungeon?.decor ?? '🏙️ 🌆 🚧 🏚️'}</div>}
@@ -134,11 +133,6 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
         </div>
       )}
 
-      {/* Log (hidden behind the hub expedition draw) */}
-      {!(g.phase === 'hub' && g.runsLeft > 0) && <div className="pointer-events-none absolute right-3 top-3 z-10 w-[26rem] max-w-[42%] space-y-0.5 rounded bg-black/60 p-2 text-sm text-slate-300">
-        {lines.map((l, i) => <div key={`${g.log.length}-${i}`} className={i === lines.length - 1 ? 'text-slate-50' : 'opacity-60'}>{l}</div>)}
-      </div>}
-
       {g.phase === 'hub' && g.runsLeft > 0 && <DungeonDraw g={g} act={act} />}
       {g.phase === 'explore' && run?.stage === 'dice' && !g.combat && <DiceOverlay run={run} act={act} crack={dv.crack} gambler={g.party.find((m) => m.hp > 0 && m.ability === 'gambler')?.name ?? null} />}
       {j.toast && <div key={j.toast.id} className="pointer-events-none absolute left-1/2 top-1/4 z-40 -translate-x-1/2"><div className={`animate-pop whitespace-nowrap rounded-lg bg-black/85 px-6 py-3 text-3xl font-black ${j.toast.cls}`}>{j.toast.text}</div></div>}
@@ -162,7 +156,7 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
             const coin = i < j.vacuum!.coins
             const a = (i * 137) % 360
             return (
-              <span key={i} className="vacuum text-2xl" style={{ animationDelay: `${i * 0.035}s`, ['--sx' as string]: `${Math.cos(a) * 40}px`, ['--sy' as string]: `${Math.sin(a) * 40 - 20}px`, ['--tx' as string]: '-62vw', ['--ty' as string]: coin ? '-62vh' : '-48vh' }}>
+              <span key={i} className="vacuum text-2xl" style={{ animationDelay: `${i * 0.035}s`, ['--sx' as string]: `${Math.cos(a) * 40}px`, ['--sy' as string]: `${Math.sin(a) * 40 - 20}px`, ['--tx' as string]: '-900px', ['--ty' as string]: coin ? '-530px' : '-410px' }}>
                 {coin ? '🪙' : '💎'}
               </span>
             )

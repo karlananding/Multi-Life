@@ -5,17 +5,18 @@ import { DICE_SKINS, type DiceSkin } from '../utils/ui'
 import { setSettings, useSettings } from '../utils/stores'
 import PixelDie from './PixelDie'
 
-export type BookmarkTab = 'compendium' | 'dice' | 'settings'
+export type BookmarkTab = 'compendium' | 'dice' | 'synth' | 'settings'
 
-/** Bookmark tabs pinned along the right edge of the screen. */
+/** Bookmark tabs pinned along the right edge of the game frame (inside the right wing). */
 export function BookmarkTabs({ onOpen }: { onOpen: (t: BookmarkTab) => void }) {
   const tabs: { id: BookmarkTab; icon: string; label: string; cls: string }[] = [
     { id: 'compendium', icon: '📖', label: 'Compendium · 도감', cls: 'border-indigo-400 bg-indigo-900 hover:bg-indigo-700' },
     { id: 'dice', icon: '🎲', label: 'Dice Skins', cls: 'border-amber-400 bg-amber-900 hover:bg-amber-700' },
+    { id: 'synth', icon: '⚗️', label: 'Synthesis', cls: 'border-fuchsia-400 bg-fuchsia-900 hover:bg-fuchsia-700' },
     { id: 'settings', icon: '⚙️', label: 'Settings', cls: 'border-slate-400 bg-slate-700 hover:bg-slate-600' },
   ]
   return (
-    <nav className="fixed right-0 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-2">
+    <nav className="flex shrink-0 flex-col justify-center gap-2" aria-label="Bookmarks">
       {tabs.map((t) => (
         <button key={t.id} onClick={() => onOpen(t.id)} title={t.label}
           className={`bookmark flex items-center gap-1.5 rounded-l-lg border-y-2 border-l-2 px-1.5 py-3 text-sm font-bold text-white shadow-[-4px_0_12px_rgba(0,0,0,0.5)] transition hover:-translate-x-1 ${t.cls}`}>
@@ -29,7 +30,7 @@ export function BookmarkTabs({ onOpen }: { onOpen: (t: BookmarkTab) => void }) {
 function Shell({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose}>
-      <div className="overlay-in max-h-[90vh] w-[680px] overflow-y-auto rounded-xl border border-cyan-500/50 bg-slate-900 p-5 shadow-[0_0_40px_rgba(34,211,238,0.25)]" onClick={(e) => e.stopPropagation()}>
+      <div className="overlay-in max-h-[774px] w-[680px] overflow-y-auto rounded-xl border border-cyan-500/50 bg-slate-900 p-5 shadow-[0_0_40px_rgba(34,211,238,0.25)]" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between"><div className="text-xl font-black text-cyan-300">{title}</div><button onClick={onClose} className="rounded bg-slate-700 px-3 py-1 text-sm hover:bg-slate-600">Close ✕</button></div>
         {children}
       </div>

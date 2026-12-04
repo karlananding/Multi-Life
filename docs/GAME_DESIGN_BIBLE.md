@@ -206,7 +206,7 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
 
 Every roll (exploration, push-luck, card resolution, combat turns and rerolls, entry dice, hub dungeon draw,
 merchant haggle, route roll-off, victory stat/power dice, Reincarnation Die) plays in `RollOverlay`:
-- a fixed full-viewport layer (`z-50`) that fades in over 150 ms;
+- a fixed layer (`z-50`) covering the whole 1440×860 frame that fades in over 150 ms;
 - the game behind it is dimmed and desaturated with `backdrop-filter: grayscale(0.85) brightness(0.45)`; the
   layout underneath is untouched;
 - 192 px pixel dice (128 px for 9+) in full colour, wrapping for 5+ dice, each with a symbol badge and caption
@@ -533,15 +533,32 @@ There is no scrolling dungeon list. The hub uses the same center-stage 3-card UI
 
 ## 8. UI/UX & Asset Rules (UI·에셋 규칙)
 
-- **Layout:** left character panel (26% width, 300–400 px) · center stage (max 1200 px) · bottom action panel
-  (36% height) · right-edge **bookmark tabs** (Compendium / Dice Skins / Settings).
-- **Zero-scroll left panel** fits 100vh at 1920×1080 and 1600/1440×900 with no vertical scrollbar, even in the
-  worst case (5 companions + pet, curses, full 24-slot bag). Top to bottom:
-  1. Hero: name, birth, coins, element, ATK/DEF/SKL/EVA, **2× HP/MP bars**, inline blessing & curse chips.
+- **Fixed-aspect game frame (`src/utils/frame.ts`):** the whole UI renders into a **1440 × 860 virtual canvas**
+  (`#game-frame`) centered in a full-viewport shell (`#070b14`, `overflow: clip`). `useFrameScale()` sets
+  `scale = min(innerWidth / 1440, innerHeight / 860)` on `resize` / `ResizeObserver` and the frame gets
+  `transform: scale(s)` (origin center), so window size and browser zoom never change proportions, and the page
+  never scrolls. Verified at 1920×1080 (×1.256), 1366×768 (×0.893), 1280×720 (×0.837), 2560×1080 and
+  1000×900: aspect stays 1.674, frame and Main Stage centers equal the viewport center, zero page scrollbars.
+  - Because the frame is transformed, every `position: fixed` overlay (roll overlay, modals, tooltip, ending)
+    is laid out inside the frame and scales with it. Use frame pixels, never `vh` / `vw`; convert viewport
+    rects with `toFrame()` (the hover tooltip does).
+  - The frame scale is fractional; sprites stay integer multiples **of frame pixels** (64 / 128 / 192 px dice,
+    2× / 3× sprites).
+- **Layout inside the frame:** header (48 px, full frame width: MULTI-LIFE, era badge, Expeditions x/5,
+  Room x/7, coins, dungeon rerolls, life rerolls, Reincarnate) · then three columns **340 | 760 | 340**:
+  - **Left (340):** character panel.
+  - **Center (760, the frame's exact horizontal center):** the Main Stage (room view) above the 312 px
+    encounter / dice / combat action panel.
+  - **Right (340):** run status (dungeon, room, luck ×, dice, rerolls, modifier / route), active blessings &
+    curses, the adventure log (newest at the bottom, no scrollbar), and the **bookmark tabs** on the frame's
+    right edge (Compendium / Dice Skins / Synthesis / Settings).
+- **Zero-scroll left panel** fits the 812 px column with no scrollbar, even in the worst case (2 companions +
+  pet, full 24-slot bag). Top to bottom:
+  1. Hero: name, birth, element, ATK/DEF/SKL/EVA, **2× HP/MP bars**.
   2. **1×5 stats** + the equipped die (LUK badge, dice count, dungeon rerolls x/3, life rerolls).
   3. **Equipment doll** (helmet / weapon / armor / accessory / bag) with the **3 relics as a 1×3 column** to
      its right.
-  4. One-row party (2 slots) & pet (click to inspect passives).
+  4. One-row party (2 slots, empty ones dashed) & pet (click to inspect passives).
   5. **4×6 backpack**, with Sort / Synthesis / Scrap All in its header.
 
   The selected-item card floats beside the panel; Left Behind opens from the 📦 button.
@@ -556,7 +573,7 @@ There is no scrolling dungeon list. The hub uses the same center-stage 3-card UI
   - hover for item tooltips.
 - Juice: hit-stop, shake and flashes (shake and flashes can be turned off in Settings), floating numbers,
   coin/gem vacuum, a Web Audio synth (no audio files).
-- **Pixel art:** always `image-rendering: pixelated` and **integer scaling only** (2×, 3×, 4×…).
+- **Pixel art:** always `image-rendering: pixelated` and **integer scaling only** (2×, 3×, 4×… of frame pixels).
 - **Assets:**
   - **Original generated art is committed:** `public/assets/game/dice/` and `public/assets/game/props/`
     (`scripts/generate-pixel-assets.py`).

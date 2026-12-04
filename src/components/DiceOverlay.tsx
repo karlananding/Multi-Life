@@ -56,7 +56,7 @@ export default function DiceOverlay({ run, act, crack, gambler }: { run: Dungeon
         {syn?.symbol ? `${SYMBOL_META[syn.symbol].icon} ×${syn.count} — ${syn.label}` : 'No matching symbols'}
       </div>
       {gambler && <div className="text-xs text-purple-300">🎰 {gambler}: {run.nudgeUsed ? 'nudge spent this dungeon' : 'one free ±1 pip nudge this dungeon (20% risk of being caught)'}</div>}
-      <div className="text-sm text-slate-300">Your 3 cards follow the highest-pip dice: <b className="text-white">{[...used].sort((a, b) => a - b).map((i) => SYMBOL_META[dice[i].symbol].icon).join(' ')}</b> · Pips for Stage 2: <b className="text-white">{[...dice].map((d) => d.pip).sort((a, b) => b - a).slice(0, 3).join(' · ')}</b> <span className="text-slate-500">(666 crit · 111 fumble · 222–555 jackpots)</span></div>
+      <div className="px-6 text-center text-sm text-slate-300">Your 3 cards follow the highest-pip dice: <b className="text-white">{[...used].sort((a, b) => a - b).map((i) => SYMBOL_META[dice[i].symbol].icon).join(' ')}</b> · Pips for Stage 2: <b className="text-white">{[...dice].map((d) => d.pip).sort((a, b) => b - a).slice(0, 3).join(' · ')}</b> <span className="text-slate-500">(666 crit · 111 fumble · 222–555 jackpots)</span></div>
       <div className="flex gap-3">
         <button onClick={act.pushLuck} disabled={run.rerollsLeft <= 0} className="rounded-lg border border-amber-500 bg-amber-950 px-4 py-2 font-bold text-amber-200 hover:bg-amber-900 disabled:opacity-30">🎲 Push your luck — reroll all ({run.rerollsLeft}/3 left · 💀💀 = trap)</button>
         <button onClick={act.confirmDice} className="rounded-lg bg-cyan-600 px-6 py-2 text-lg font-black hover:bg-cyan-500">Draw Cards →</button>

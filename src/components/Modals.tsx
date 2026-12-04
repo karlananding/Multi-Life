@@ -13,7 +13,7 @@ import { tipHandlers } from '../utils/stores'
 function Shell({ children, title, wide }: { children: ReactNode; title: string; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className={`overlay-in max-h-[90vh] overflow-y-auto rounded-xl border border-cyan-500/50 bg-slate-900 p-5 shadow-[0_0_40px_rgba(34,211,238,0.25)] ${wide ? 'w-[820px]' : 'w-[640px]'}`}>
+      <div className={`overlay-in max-h-[774px] overflow-y-auto rounded-xl border border-cyan-500/50 bg-slate-900 p-5 shadow-[0_0_40px_rgba(34,211,238,0.25)] ${wide ? 'w-[820px]' : 'w-[640px]'}`}>
         <div className="mb-3 text-xl font-black text-cyan-300">{title}</div>
         {children}
       </div>

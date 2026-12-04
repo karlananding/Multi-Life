@@ -46,7 +46,7 @@ export default function Compendium({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70" onClick={onClose}>
-      <div className="flex h-[86vh] w-[900px] flex-col rounded-xl border border-indigo-500 bg-slate-900 p-4" onClick={(e) => e.stopPropagation()}>
+      <div className="flex h-[740px] w-[900px] flex-col rounded-xl border border-indigo-500 bg-slate-900 p-4" onClick={(e) => e.stopPropagation()}>
         <div className="mb-2 flex items-center justify-between">
           <div className="text-xl font-black text-indigo-300">📖 Compendium</div>
           <button onClick={onClose} className="rounded bg-slate-700 px-3 py-1">Close</button>

@@ -3,6 +3,7 @@ import { ITEM_MAP } from '../data/modernData'
 import { sellPrice, scrapValue } from '../game/actions'
 import { RARITY_STYLE, itemStatLine } from '../utils/ui'
 import { useTip } from '../utils/stores'
+import { FRAME_H, FRAME_W } from '../utils/frame'
 
 const W = 280
 
@@ -14,9 +15,9 @@ export default function TooltipLayer({ g }: { g: GameState }) {
   if (!d) return null
   const st = RARITY_STYLE[d.rarity]
   const owned = g.inventory.filter((i) => i?.defId === d.id).length
-  const right = tip.x + W < window.innerWidth
+  const right = tip.x + W < FRAME_W
   const left = right ? tip.x : Math.max(4, tip.left - W)
-  const top = Math.max(4, Math.min(tip.y, window.innerHeight - 260))
+  const top = Math.max(4, Math.min(tip.y, FRAME_H - 260))
   const synth = d.rarity === 'mythic' ? 'Mythic — cannot be synthesized'
     : !g.synthesisUnlocked ? '🔒 Synthesis locked (find the Workshop encounter)'
     : owned >= 3 ? `✓ ${owned} copies owned — ready (3-copy odds)`

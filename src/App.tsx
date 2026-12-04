@@ -11,7 +11,9 @@ import BottomPanel from './components/Panels'
 import LootGridModal from './components/LootGridModal'
 import { BlessingModal, MerchantModal, RouteModal } from './components/Modals'
 import TooltipLayer from './components/TooltipLayer'
-import { type BookmarkTab, BookmarkTabs, DiceSkinsModal, SettingsModal } from './components/Bookmarks'
+import { type BookmarkTab, DiceSkinsModal, SettingsModal } from './components/Bookmarks'
+import RightWing from './components/RightWing'
+import { BOTTOM_H, COL_CENTER, FRAME_H, FRAME_ID, FRAME_W, HEADER_H, useFrameScale } from './utils/frame'
 import { hideTip, settingsStore, useSettings } from './utils/stores'
 import Compendium from './components/Compendium'
 import EndingScreen, { MetaSequence } from './components/EndingScreen'
@@ -35,6 +37,7 @@ export default function App() {
   const [roll, setRoll] = useState<RollView | null>(null)
   const [tab, setTab] = useState<BookmarkTab | null>(null)
   const settings = useSettings()
+  const scale = useFrameScale()
   const [confirmReroll, setConfirmReroll] = useState(false)
   const [rerolls, setRerolls] = useState(loadRerolls)
   const [metaFade, setMetaFade] = useState(0)
@@ -158,28 +161,38 @@ export default function App() {
     : (g.rollOff || g.dungeon?.routes) && !g.combat ? 'route'
     : g.merchant && !g.combat && (g.phase !== 'hub' || g.merchant.town) ? 'merchant' : null
 
+  const run = g.dungeon
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-100">
-      <div className={`flex min-w-0 flex-1 transition-opacity duration-[3000ms] ${metaFade ? 'opacity-0' : ''}`}>
+    // Outer shell: full viewport, letterboxed. The 1440×860 frame inside is scaled to fit and stays centered.
+    <div className="fixed inset-0 flex items-center justify-center overflow-clip bg-[#070b14] text-slate-100">
+    <div id={FRAME_ID} className="relative flex shrink-0 flex-col overflow-clip bg-slate-950 shadow-[0_0_60px_rgba(0,0,0,0.9)]"
+      style={{ width: FRAME_W, height: FRAME_H, transform: `scale(${scale})`, transformOrigin: 'center center' }}>
+      <header className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/80 px-3 text-base" style={{ height: HEADER_H }}>
+        <div className="flex items-center gap-3">
+          <span className="font-black tracking-widest text-cyan-300">MULTI-LIFE</span>
+          <span className="rounded border border-cyan-800 bg-cyan-950/60 px-2 py-0.5 text-sm text-cyan-200" title={`seed ${SEED.toString(16)}`}>{ERA_MAP[CURRENT_ERA].icon} {ERA_MAP[CURRENT_ERA].name}</span>
+          <span className="rounded bg-slate-800 px-2 py-0.5 text-sm">Expeditions <b className={g.runsLeft === 0 ? 'text-red-400' : 'text-amber-300'}>{g.runsLeft} / 5</b></span>
+          {run && run.maxSteps > 0 && <span className="rounded bg-slate-800 px-2 py-0.5 text-sm">Room <b className="text-white">{Math.min(run.step + 1, run.maxSteps)} / {run.maxSteps}</b></span>}
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="rounded bg-slate-800 px-2 py-0.5 font-bold text-yellow-300" title="Coins">🪙 {g.coins}</span>
+          {run && <span className={`rounded bg-slate-800 px-2 py-0.5 font-bold ${run.rerollsLeft ? 'text-amber-300' : 'text-red-400'}`} title="Dungeon rerolls (max 3)">🎲 {run.rerollsLeft}/3</span>}
+          <span className={`rounded bg-slate-800 px-2 py-0.5 ${rerolls >= 3 ? 'text-red-400' : 'text-slate-300'}`} title="Life rerolls (reincarnations)">♻ {rerolls}</span>
+          <button onClick={reincarnate} className={`rounded px-3 py-1 ${confirmReroll ? 'bg-red-600' : 'bg-rose-900 hover:bg-rose-800'}`}>
+            {confirmReroll ? `Confirm reroll #${rerolls + 1}?${rerolls + 1 >= 3 ? ' (curse!)' : ''}` : '♻️ Reincarnate'}
+          </button>
+        </div>
+      </header>
+      {/* 340 | 760 | 340 — the Main Stage column sits on the frame's exact horizontal center */}
+      <div className={`flex min-h-0 flex-1 transition-opacity duration-[3000ms] ${metaFade ? 'opacity-0' : ''}`}>
         <LeftPanel g={g} dv={dv} act={act} rerolls={rerolls} />
-        <main className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-12 items-center justify-between border-b border-slate-800 bg-slate-900/80 px-3 text-base">
-            <div className="flex items-center gap-3">
-              <span className="font-black tracking-widest text-cyan-300">MULTI-LIFE</span>
-              <span className="rounded bg-slate-800 px-2 py-0.5">Expeditions <b className={g.runsLeft === 0 ? 'text-red-400' : 'text-amber-300'}>{g.runsLeft} / 5</b></span>
-              <span className="hidden text-xs text-slate-500 lg:inline">{ERA_MAP[CURRENT_ERA].icon} {ERA_MAP[CURRENT_ERA].name} · seed {SEED.toString(16)}</span>
-            </div>
-            <div className="flex gap-2 text-sm">
-              <button onClick={reincarnate} className={`rounded px-3 py-1 ${confirmReroll ? 'bg-red-600' : 'bg-rose-900 hover:bg-rose-800'}`}>
-                {confirmReroll ? `Confirm reroll #${rerolls + 1}?${rerolls + 1 >= 3 ? ' (curse!)' : ''}` : '♻️ Reincarnate'}
-              </button>
-            </div>
-          </header>
+        <main className="flex min-h-0 shrink-0 flex-col" style={{ width: COL_CENTER }} aria-label="Main stage">
           <Stage g={g} dv={dv} act={act} j={juice} />
-          <section className="h-[36%] min-h-[250px] overflow-y-auto border-t border-slate-800 bg-slate-900/80 p-3 pr-14">
+          <section className="shrink-0 overflow-y-auto border-t border-slate-800 bg-slate-900/80 p-2.5" style={{ height: BOTTOM_H }}>
             <BottomPanel g={g} dv={dv} act={act} metaReady={metaReady} onLetMeGo={letMeGo} />
           </section>
         </main>
+        <RightWing g={g} dv={dv} onTab={setTab} />
       </div>
 
       {modal === 'loot' && g.openContainer && (
@@ -191,7 +204,6 @@ export default function App() {
       {modal === 'blessing' && <BlessingModal g={g} act={act} />}
       {modal === 'route' && <RouteModal g={g} act={act} />}
       {modal === 'merchant' && <MerchantModal g={g} act={act} />}
-      <BookmarkTabs onOpen={setTab} />
       {tab === 'compendium' && <Compendium onClose={() => setTab(null)} />}
       {tab === 'dice' && <DiceSkinsModal onClose={() => setTab(null)} />}
       {tab === 'settings' && <SettingsModal onClose={() => setTab(null)} />}
@@ -199,6 +211,7 @@ export default function App() {
       {g.phase === 'ending' && g.ending && <EndingScreen g={g} act={act} onNewLife={newLife} />}
       {roll && <RollOverlay roll={roll} onSkip={skipRoll} calm={!settings.flashes} />}
       {metaFade > 0 && <MetaSequence done={metaFade === 2} onFinish={finishMeta} />}
+    </div>
     </div>
   )
 }
