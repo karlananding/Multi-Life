@@ -176,7 +176,14 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
    (normalised 17.9 / 21.4 / 8.9 / 21.4 / 16.1 / 14.3%), so a room offers a Train card ≈24% of the time
    (uniform faces: 42%). Symbol synergy odds on 3 dice become 2-match ≈43.4%, 3-match ≈3.3%. Card rarity (Common / Rare / Epic) still follows LUK. The best 3 pips resolve
    the chosen card:
-   - `mod = round(1.5·log2(stat power) + 0.5·log2(LUK power))`; `total = pips + mod` vs DC.
+   - **Pure dice only:** `total = pip1 + pip2 + pip3` — no stat, LUK or flat `+N` bonus (`resolveCheck(pips, dc)`;
+     `CheckResult.mod` is kept at 0 for old saves). Result text is the bare sum:
+     `📐 Building Blueprints: 5 + 4 + 3 = 12 vs DC 12 · Success`. The card's `stat` field only names the theme
+     (and the training stat); stats matter in combat, HP/MP and XP, not in encounter checks.
+   - **DCs are calibrated for 3D6 (avg 10.5): every card is DC 9–14** (route/modifier ±2 still apply:
+     Blackout scout +2, Maintenance Vents scout −2). Pure-3D6 odds (Success+Crit / Normal / Fail):
+     DC 9 74.5 / 20.8 / 4.6% · DC 10 63.4 / 27.8 / 8.8% · DC 11 50.9 / 33.3 / 15.7% ·
+     DC 12 38.4 / 36.1 / 25.5% · DC 13 27.3 / 36.1 / 36.6% · DC 14 17.6 / 33.3 / 49.1%.
    - Outcomes: **6-6-6 = Critical Success** (rewards ×2) · **1-1-1 = Critical Fail** · total ≥ DC = Success ·
      ≥ DC − 3 = Normal · below that = Fail.
    - Triples 2–5 are jackpots, never worse than Success:
@@ -207,13 +214,21 @@ The Elementalist perk makes reactions ×3 instead of ×2. Reacting consumes the 
 Every roll (exploration, push-luck, card resolution, combat turns and rerolls, entry dice, hub dungeon draw,
 merchant haggle, route roll-off, victory stat/power dice, Reincarnation Die) plays in `RollOverlay`:
 - a fixed layer (`z-50`) covering the whole 1440×860 frame that fades in over 150 ms;
-- the game behind it is dimmed and desaturated with `backdrop-filter: grayscale(0.85) brightness(0.45)`; the
-  layout underneath is untouched;
+- an opaque, muted backdrop (`background: rgba(7, 11, 20, 0.88); backdrop-filter: grayscale(90%) blur(2px)`) so
+  nothing underneath bleeds through; the layout underneath is untouched;
+- result banners (toast / jackpot / cut-in) are **held until the overlay closes**, and a new roll clears any
+  banner still on screen;
 - 192 px pixel dice (128 px for 9+) in full colour, wrapping for 5+ dice, each with a symbol badge and caption
   (→ card, relic, companion, held), plus the outcome title and a sub-line;
 - auto-closes after 1.7 s; **click anywhere or press Space / Enter** to finish instantly (150 ms fade out).
 
-The in-stage Stage-1 panel (swap / nudge / push-luck) shows 192 px dice; with 4+ dice (relic bonus or companion die) they shrink to 128 px and wrap, so nothing clips.
+**Single source of dice rendering:** big pixel dice render **only** in `RollOverlay`. Every other screen shows
+rolled values as small `DieBadge` chips (`components/common.tsx`):
+- Stage 1 → `RolledBar` in the bottom panel: symbol+pip chips (click to swap with the companion die, ±1 for the
+  Gambler), the synergy, the 3 cards it deals, the Stage-2 sum, Push-luck / Draw Cards.
+- Card result → `5 + 4 + 3 = 12 vs DC 12` with chips; combat → face chips (click to hold) + Reroll / Execute;
+  hub draw, merchant haggle (`2 + 3 + 2 = 7 → ×1.2`), party roll-off and the Reincarnation Die → chips.
+- The left panel's equipped die is an equipment display, not a roll.
 
 ### Rerolls (리롤)
 
@@ -563,8 +578,8 @@ There is no scrolling dungeon list. The hub uses the same center-stage 3-card UI
 
   The selected-item card floats beside the panel; Left Behind opens from the 📦 button.
 - **Center stage:** the room backdrop with pixel props **blended into the background** until a Scout success
-  lights them (glow by container rarity). Also shows the Stage-1 dice panel, jackpots, cut-ins, and the hub
-  3-card draw. Dice rolls themselves play in the full-screen grayscale overlay (§3).
+  lights them (glow by container rarity). Also shows jackpots, cut-ins, and the hub 3-card draw. Dice render
+  only in the full-screen roll overlay (§3); the bottom panel shows compact result chips.
 - Interaction:
   - drag & drop to move, equip or unequip;
   - drop onto a matching copy to synthesize;

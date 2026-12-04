@@ -333,7 +333,7 @@ function chooseCard(d: D, fx: Fx[], idx: number) {
   let dc = card.dc
   if (card.symbol === 'scout' && run.modifier?.id === 'blackout') dc += 2
   if (card.symbol === 'scout' && run.route?.id === 'vents') dc -= 2
-  const check = resolveCheck(stagePips(run.dice), x.power[card.stat], dc, x.power.LUK)
+  const check = resolveCheck(stagePips(run.dice), dc)
   d.lastDice = check.dice
   fx.push({ kind: 'dice' })
   sfx.dice()
@@ -384,11 +384,11 @@ function chooseCard(d: D, fx: Fx[], idx: number) {
     sfx.jackpot()
   } else if (check.tier === 'success' || check.tier === 'critSuccess') sfx.success()
   else if (check.tier === 'fail') sfx.fail()
-  fx.push(pipRoll(check.dice, OUTCOME_LABEL[check.tier], OUTCOME_COLOR[check.tier], `${card.icon} ${card.title}: ${check.dice.join('+')} ${check.mod >= 0 ? '+' : '−'} ${Math.abs(check.mod)} = ${check.total} vs DC ${check.dc}`))
+  fx.push(pipRoll(check.dice, OUTCOME_LABEL[check.tier], OUTCOME_COLOR[check.tier], `${card.icon} ${card.title}: ${check.dice.join(' + ')} = ${check.total} vs DC ${check.dc}`))
   run.cards = null
   run.stage = 'result'
   run.lastResult = { card, check, lines }
-  log(d, `${card.icon} ${card.title}: ${OUTCOME_LABEL[check.tier]} (${check.dice.join('-')} ${check.mod >= 0 ? '+' : ''}${check.mod} = ${check.total} vs DC ${check.dc}). ${lines.join(', ')}`)
+  log(d, `${card.icon} ${card.title}: ${check.dice.join(' + ')} = ${check.total} vs DC ${check.dc} · ${OUTCOME_LABEL[check.tier]}. ${lines.join(', ')}`)
   if (fight) startCombat(d, fx, fight)
 }
 

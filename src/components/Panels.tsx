@@ -6,10 +6,10 @@ import { CARDS, DUNGEON_MAP, MODIFIERS } from '../data/modernData'
 import { CURRENT_ERA, ERAS } from '../data/eras'
 import { FACE_META, OUTCOME_COLOR, OUTCOME_LABEL, SYMBOL_META, adjustedTable, RARITIES } from '../utils/engine'
 import { CARD_RARITY_STYLE, RARITY_STYLE, pct } from '../utils/ui'
-import { BigBtn, Btn, Panel } from './common'
-import PixelDie from './PixelDie'
+import { BigBtn, Btn, DieBadge, Panel } from './common'
+import RolledBar from './RolledBar'
 
-const FACE_RING = { attack: 'ring-red-400', defend: 'ring-sky-400', skill: 'ring-violet-400', crit: 'ring-amber-300', element: 'ring-emerald-400', miss: 'ring-slate-600' } as const
+const FACE_BORDER = { attack: 'border-red-400', defend: 'border-sky-400', skill: 'border-violet-400', crit: 'border-amber-300', element: 'border-emerald-400', miss: 'border-slate-600' } as const
 
 interface Props { g: GameState; dv: Derived; act: Bound; metaReady: boolean; onLetMeGo: () => void }
 
@@ -84,6 +84,8 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
     const atExit = run.step >= run.maxSteps
     const r = run.lastResult
     const canExtract = run.nodesCleared >= 4 && !atExit
+    // Stage 1: compact rolled-result bar (the dice themselves only ever render in the full-screen overlay)
+    if (run.stage === 'dice' && run.dice) return <RolledBar run={run} act={act} gambler={g.party.find((m) => m.hp > 0 && m.ability === 'gambler')?.name ?? null} />
     return (
       <div className="flex h-full gap-3">
         <div className="flex w-52 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-center">
@@ -102,8 +104,8 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
           ) : r ? (
             <>
               <div className="text-sm text-slate-400">{r.card.icon} {r.card.title}</div>
-              <div className="flex gap-1">{r.check.dice.map((v, i) => <PixelDie key={i} value={v} size={64} rollKey={`${run.step}-${i}-${v}`} />)}</div>
-              <div className="text-sm text-slate-400">{r.check.mod >= 0 ? '+' : '−'}{Math.abs(r.check.mod)} = <b>{r.check.total}</b> vs DC {r.check.dc}</div>
+              <div className="flex items-center gap-1">{r.check.dice.map((v, i) => <DieBadge key={i} v={v} />)}</div>
+              <div className="text-sm text-slate-300">{r.check.dice.join(' + ')} = <b className="text-white">{r.check.dice.reduce((a, b) => a + b, 0)}</b> vs DC {r.check.dc}</div>
               <div className={`text-xl font-black ${OUTCOME_COLOR[r.check.tier]}`}>{OUTCOME_LABEL[r.check.tier]}{r.check.triple ? ` (${r.check.triple}${r.check.triple}${r.check.triple})` : ''}</div>
               <div className="max-h-16 overflow-y-auto text-xs text-slate-300">{r.lines.join(' · ') || 'Nothing happens.'}</div>
             </>
@@ -121,7 +123,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
                 <div className="my-1 text-center text-4xl">{c.icon}</div>
                 <div className="text-base font-bold leading-tight">{c.title}</div>
                 <div className="flex-1 text-xs text-slate-400">{c.text}</div>
-                <div className="mt-1 text-xs text-cyan-300">🎲 pips + {c.stat} vs DC {c.dc}</div>
+                <div className="mt-1 text-xs text-cyan-300">🎲 3D6 vs DC {c.dc}</div>
               </button>
             )
           }) : run.stage === 'result' ? (
@@ -133,7 +135,7 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
           ) : (
             <div className="flex flex-1 flex-col justify-center gap-1 rounded-xl border border-dashed border-slate-700 p-3 text-sm text-slate-400">
               <div><b className="text-slate-200">Stage 1:</b> 2 matching symbols (≈43.4%) upgrade the room — e.g. 🔍🔍 spawns a Rare Safe; 3 matching (≈3.3%) is a major upgrade — 🔍🔍🔍 a High-Tier Vault.</div>
-              <div><b className="text-slate-200">Stage 2:</b> 6-6-6 Critical Success · 1-1-1 Critical Fail · 2-2-2…5-5-5 Jackpots · otherwise pips + stat vs DC (Crit / Success / Normal / Fail).</div>
+              <div><b className="text-slate-200">Stage 2:</b> 6-6-6 Critical Success · 1-1-1 Critical Fail · 2-2-2…5-5-5 Jackpots · otherwise the pure 3D6 sum vs DC (Success ≥ DC · Normal ≥ DC−3 · Fail), no stat bonus.</div>
               <div className="text-xs">Card pool: {CARDS.length} encounters across 6 symbols. LUK raises Rare & Epic card odds.</div>
             </div>
           )}
@@ -160,8 +162,9 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
           <div className="flex items-center gap-3">
             {c.dice.map((die, i) => (
               <div key={`${c.turn}-${i}-${die.face}`} className="flex flex-col items-center gap-1">
-                <PixelDie size={128} icon={FACE_META[die.face].icon} onClick={() => act.toggleHold(i)} held={die.held} ring={die.held ? 'rounded-2xl ring-4 ring-amber-300' : `rounded-2xl ring-2 ${FACE_RING[die.face]}`} rollKey={`${c.turn}-${i}-${die.face}`} />
-                <span className="text-xs font-bold text-slate-300">{FACE_META[die.face].label.split(' ')[0]}</span>
+                <DieBadge icon={FACE_META[die.face].icon} v={FACE_META[die.face].label.split(' ')[0]} onClick={() => act.toggleHold(i)} held={die.held}
+                  title={die.held ? 'Held — click to release' : 'Click to hold, then reroll the rest'} cls={`h-12 min-w-24 px-2 text-sm ${die.held ? '' : FACE_BORDER[die.face]}`} />
+                <span className={`text-[10px] font-bold ${die.held ? 'text-amber-300' : 'text-slate-500'}`}>{die.held ? 'HELD' : i >= 3 ? 'relic die' : 'click to hold'}</span>
               </div>
             ))}
             <div className="ml-2 flex flex-col gap-2">
@@ -173,8 +176,8 @@ export default function BottomPanel({ g, dv, act, metaReady, onLetMeGo }: Props)
             {g.inventory.map((it, i) => { const d = defOf(it); return d?.category === 'consumable' ? <Btn key={i} onClick={() => act.useInv(i)} cls="bg-pink-800">{d.icon} {d.name}</Btn> : null })}
           </div>
         </div>
-        {/* Face legend (hidden with a 4th relic die so the 128px dice keep integer scale and fit the 760px stage) */}
-        {c.dice.length <= 3 && (
+        {/* Face legend */}
+        {(
         <div className="w-48 shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs text-slate-400">
             <div className="mb-1 font-bold text-slate-300">Faces</div>
             <div>⚔️ Attack (STR) · 🔮 Skill (INT, 3 MP) · 🌀 Element ({dv.element}) · 🛡️ Defend → block · 💥 Crit ×2/×4/×10 · · Miss</div>

@@ -37,7 +37,8 @@ docs/                 GAME_DESIGN_BIBLE.md
 - LUCK is a multiplicative weight factor applied only in `adjustedTable` (diminishing curve, `LUCK_CAP` 1.8×).
 - Containers scale by slot count only (every slot rolls the dungeon table); Mythic Box spawn is a flat 0.5%.
 - Encounter cards match the 3 Stage-2 dice symbols 1:1. Scout rolls activate 0–3 containers, never twice.
-- Party cap is 2 (`PARTY_MAX`). Every dice roll plays in the full-screen `RollOverlay` (fx `roll`).
+- Party cap is 2 (`PARTY_MAX`). Every dice roll plays in the full-screen `RollOverlay` (fx `roll`); big dice render
+  only there (panels use `DieBadge` chips). Checks are the **pure 3D6 sum** vs DC 9–14 — no stat/flat `+N` bonus.
 - Hub expedition choice is the dice-rolled 3-card draw in the center stage (no dungeon list).
 - UI renders in a fixed **1440×860 frame** scaled by `min(w/1440, h/860)` (`utils/frame.ts`); columns 340 | 760 | 340,
   Main Stage dead-center. No `vh`/`vw` inside the frame (fixed overlays live in frame px; use `toFrame()`). Zero scrollbars.

@@ -68,3 +68,17 @@ export function DiceCracks({ level }: { level: number }) {
     </svg>
   )
 }
+
+/**
+ * Compact die badge for result summary bars. Big pixel dice render only in the full-screen RollOverlay;
+ * every panel shows rolled values with these small chips instead.
+ */
+export function DieBadge({ v, icon, title, onClick, held, cls = '', dim }: { v?: number | string; icon?: string; title?: string; onClick?: () => void; held?: boolean; cls?: string; dim?: boolean }) {
+  const Tag = onClick ? 'button' : 'span'
+  return (
+    <Tag onClick={onClick} title={title}
+      className={`inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-0.5 rounded-md border-2 bg-slate-100 px-1 text-sm font-black leading-none text-slate-900 shadow ${held ? 'border-amber-400 ring-2 ring-amber-300' : 'border-slate-400'} ${onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:brightness-110' : ''} ${dim ? 'opacity-40' : ''} ${cls}`}>
+      {icon && <span className="text-base">{icon}</span>}{v !== undefined && <span>{v}</span>}
+    </Tag>
+  )
+}

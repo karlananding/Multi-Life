@@ -6,7 +6,7 @@ export interface RollView { id: number; dice: RollDie[]; title: string; sub?: st
 
 /**
  * Every dice roll plays here: a fixed full-viewport layer that dims and desaturates the game behind it
- * (backdrop grayscale 85% · brightness 45%) while the 192px pixel dice tumble in full colour, wrapping for 5+ dice.
+ * (rgba(7,11,20,0.88) + backdrop grayscale 90% · blur 2px, so nothing underneath bleeds through) while the 192px pixel dice tumble in full colour, wrapping for 5+ dice.
  * Click anywhere or press Space / Enter to finish instantly.
  */
 export default function RollOverlay({ roll, onSkip, calm }: { roll: RollView; onSkip: () => void; calm: boolean }) {
@@ -23,7 +23,7 @@ export default function RollOverlay({ roll, onSkip, calm }: { roll: RollView; on
   return (
     <div role="dialog" aria-label="Dice roll" onClick={onSkip}
       className={`fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-4 p-6 ${roll.closing ? 'roll-out' : 'roll-in'}`}
-      style={{ backdropFilter: 'grayscale(0.85) brightness(0.45)', WebkitBackdropFilter: 'grayscale(0.85) brightness(0.45)', background: bad ? 'rgba(60,0,0,0.35)' : 'rgba(0,0,0,0.15)' }}>
+      style={{ backdropFilter: 'grayscale(0.9) blur(2px)', WebkitBackdropFilter: 'grayscale(0.9) blur(2px)', background: bad ? 'rgba(40,4,8,0.9)' : 'rgba(7,11,20,0.88)' }}>
       <div className={`flex max-w-[1354px] flex-wrap items-start justify-center gap-x-10 gap-y-4 ${bad ? 'distort' : ''}`}>
         {roll.dice.map((d, i) => (
           <div key={`${roll.id}-${i}`} className="flex flex-col items-center gap-2">

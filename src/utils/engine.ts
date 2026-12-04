@@ -138,14 +138,14 @@ export const stagePips = (dice: HybridDie[]) => dice.map((d) => d.pip).sort((a, 
 export const tripleOf = (pips: number[]) => (pips.length >= 3 && pips[0] === pips[1] && pips[1] === pips[2] ? pips[0] : null)
 
 /**
- * Stage 2: numeric resolution. 666 always Critical Success, 111 always Critical Fail,
- * 222–555 are jackpots (never worse than Success); otherwise the stat/LUK-modified total decides.
+ * Stage 2: pure dice resolution — the total is exactly the sum of the 3 pips (no stat / LUK / flat bonus).
+ * 666 always Critical Success, 111 always Critical Fail, 222–555 are jackpots (never worse than Success);
+ * otherwise total ≥ DC = Success, ≥ DC − 3 = Normal, else Fail. `mod` is kept (always 0) for old saves.
  */
-export function resolveCheck(pips: number[], statPower: number, dc: number, lukPower: number): CheckResult {
+export function resolveCheck(pips: number[], dc: number): CheckResult {
   const dice = pips.slice(0, 3)
-  const sum = dice.reduce((a, b) => a + b, 0)
-  const mod = Math.round(Math.log2(Math.max(statPower, 0.25)) * 1.5 + Math.log2(Math.max(lukPower, 0.25)) * 0.5)
-  const total = sum + mod
+  const total = dice.reduce((a, b) => a + b, 0)
+  const mod = 0
   const triple = tripleOf(dice)
   let tier: OutcomeTier
   if (triple === 6) tier = 'critSuccess'

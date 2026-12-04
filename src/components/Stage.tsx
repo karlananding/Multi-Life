@@ -8,7 +8,6 @@ import { ELEMENT_META, rarityIndex } from '../utils/engine'
 import { CONTAINER_RARITY, RARITY_STYLE, propFor, rarityFrame } from '../utils/ui'
 import { sceneUrl, useImage } from '../utils/assets'
 import { Bar } from './common'
-import DiceOverlay from './DiceOverlay'
 import DungeonDraw from './DungeonDraw'
 import PixelSprite from './PixelSprite'
 import SheetSprite from './SheetSprite'
@@ -38,7 +37,7 @@ function SceneBackdrop({ scene, tint }: { scene?: string; tint: string }) {
   )
 }
 
-export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; act: Bound; j: Juice }) {
+export default function Stage({ g, act, j }: { g: GameState; dv: Derived; act: Bound; j: Juice }) {
   const dungeon = g.dungeon ? DUNGEON_MAP[g.dungeon.id] : null
   const run = g.dungeon
   const heroSprite = useMemo(() => heroLayers(g.hero.palette, g.equipment), [g.hero.palette, g.equipment])
@@ -134,7 +133,6 @@ export default function Stage({ g, dv, act, j }: { g: GameState; dv: Derived; ac
       )}
 
       {g.phase === 'hub' && g.runsLeft > 0 && <DungeonDraw g={g} act={act} />}
-      {g.phase === 'explore' && run?.stage === 'dice' && !g.combat && <DiceOverlay run={run} act={act} crack={dv.crack} gambler={g.party.find((m) => m.hp > 0 && m.ability === 'gambler')?.name ?? null} />}
       {j.toast && <div key={j.toast.id} className="pointer-events-none absolute left-1/2 top-1/4 z-40 -translate-x-1/2"><div className={`animate-pop whitespace-nowrap rounded-lg bg-black/85 px-6 py-3 text-3xl font-black ${j.toast.cls}`}>{j.toast.text}</div></div>}
       {j.jackpot && (
         <div key={j.jackpot.id} className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center bg-fuchsia-950/60">

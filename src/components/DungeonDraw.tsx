@@ -3,7 +3,7 @@ import type { Bound } from '../game/bind'
 import { DUNGEON_TURNS, REROLLS_PER_DUNGEON } from '../game/rules'
 import { DUNGEON_MAP, ENEMY_MAP } from '../data/modernData'
 import { RISK_STYLE, dungeonRisk } from '../utils/ui'
-import PixelDie from './PixelDie'
+import { DieBadge } from './common'
 
 const STAT_ICON = { STR: '💪', VIT: '❤️', INT: '🧠', AGI: '💨', LUK: '🍀' } as const
 
@@ -17,9 +17,6 @@ export default function DungeonDraw({ g, act }: { g: GameState; act: Bound }) {
         <div className="text-2xl font-black text-cyan-200">Expedition {runsDone + 1} of 5</div>
         <div className="text-sm text-slate-300">Roll 3D6 — the dice and your progress deal 3 expeditions to choose from.</div>
       </div>
-      <button onClick={act.rollDungeonCards} className="flex gap-4 rounded-2xl p-2 transition hover:-translate-y-1" aria-label="Roll expedition dice">
-        {[0, 1, 2].map((i) => <PixelDie key={i} icon="?" size={128} />)}
-      </button>
       <button onClick={act.rollDungeonCards} className="rounded-xl border-2 border-amber-300 bg-amber-600 px-8 py-3 text-xl font-black text-white shadow-[0_0_24px_rgba(251,191,36,0.6)] hover:bg-amber-500">🎲 Roll for Expeditions</button>
     </div>
   )
@@ -28,9 +25,9 @@ export default function DungeonDraw({ g, act }: { g: GameState; act: Bound }) {
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/50 px-6 pb-4 pt-16">
       <div className="flex items-center gap-4">
-        <div className="flex gap-2">{draw.dice.map((v, i) => <PixelDie key={i} value={v} size={64} delay={i * 0.06} rollKey={`${draw.rollId}-${i}`} />)}</div>
+        <div className="flex items-center gap-1">{draw.dice.map((v, i) => <DieBadge key={i} v={v} />)}</div>
         <div className="text-left">
-          <div className="text-xl font-black text-white">Rolled {sum}</div>
+          <div className="text-xl font-black text-white">{draw.dice.join(' + ')} = {sum}</div>
           <div className="text-xs text-slate-300">{runsDone < 2 ? 'High-Risk zones unlock from expedition 3' : sum >= 16 ? 'High roll: two High-Risk zones' : sum >= (runsDone >= 4 ? 9 : 12) ? 'High-Risk zone in the draw' : 'Standard zones only'}</div>
         </div>
       </div>

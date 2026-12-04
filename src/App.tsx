@@ -23,6 +23,8 @@ import RollOverlay, { type RollView } from './components/RollOverlay'
 // Dev: keep the current run across hot reloads (a `git pull` with the dev server open no longer restarts the life)
 let current: GameState = (import.meta.hot?.data.current as GameState | undefined) ?? safeCreateLife()
 if (import.meta.hot) import.meta.hot.dispose((data) => { data.current = current })
+/** Open roll overlay id + result banners (toast / jackpot / cut-in) held until it closes, so no text bleeds under the dice. */
+const rollState: { open: number | null; held: (() => void)[] } = { open: null, held: [] }
 
 export default function App() {
   const [g, setG] = useState<GameState>(current)
@@ -52,8 +54,17 @@ export default function App() {
 
   /** Fade the roll overlay out (150ms) — on timeout, click, Space or Enter. */
   const closeRoll = useCallback((id?: number) => {
-    setRoll((r) => (r && (id === undefined || r.id === id) && !r.closing ? { ...r, closing: true } : r))
-    window.setTimeout(() => setRoll((r) => (r && (id === undefined || r.id === id) && r.closing ? null : r)), 150)
+    if (rollState.open === null || (id !== undefined && rollState.open !== id)) return
+    const open = rollState.open
+    setRoll((r) => (r && r.id === open && !r.closing ? { ...r, closing: true } : r))
+    window.setTimeout(() => {
+      setRoll((r) => (r && r.id === open ? null : r))
+      if (rollState.open !== open) return
+      rollState.open = null
+      const banners = rollState.held
+      rollState.held = []
+      banners.forEach((show) => show())
+    }, 150)
   }, [])
   const skipRoll = useCallback(() => closeRoll(), [closeRoll])
 
@@ -62,16 +73,21 @@ export default function App() {
     if (!fx.length) return
     const apply = () => {
       const fl: FloatNum[] = []
+      const rolling = rollState.open !== null || fx.some((f) => f.kind === 'roll')
+      const banner = (show: () => void) => (rolling ? rollState.held.push(show) : show())
       for (const f of fx) {
         const id = Date.now() + Math.random()
         if (f.kind === 'float') fl.push({ id: uid('f'), text: f.text, cls: f.cls, side: f.side, idx: f.idx })
         else if (f.kind === 'shake') { if (!settingsStore.get().shake) continue; setShake(f.big ? 2 : 1); window.setTimeout(() => setShake(0), f.big ? 500 : 300) }
         else if (f.kind === 'flash') { if (!settingsStore.get().flashes) continue; setFlash({ side: f.side, idx: f.idx }); window.setTimeout(() => setFlash(null), 150) }
-        else if (f.kind === 'toast') { setToast({ text: f.text, cls: f.cls, id }); window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 1700) }
-        else if (f.kind === 'jackpot') { setJackpot({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setJackpot((t) => (t?.id === id ? null : t)), 2400) }
-        else if (f.kind === 'cutin') { setCutin({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setCutin((t) => (t?.id === id ? null : t)), 1450) }
+        else if (f.kind === 'toast') banner(() => { setToast({ text: f.text, cls: f.cls, id }); window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 1700) })
+        else if (f.kind === 'jackpot') banner(() => { setJackpot({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setJackpot((t) => (t?.id === id ? null : t)), 2400) })
+        else if (f.kind === 'cutin') banner(() => { setCutin({ text: f.text, sub: f.sub, id }); window.setTimeout(() => setCutin((t) => (t?.id === id ? null : t)), 1450) })
         else if (f.kind === 'vacuum') { setVacuum({ coins: f.coins, gems: f.gems, id }); window.setTimeout(() => setVacuum((t) => (t?.id === id ? null : t)), 1500) }
         else if (f.kind === 'roll') {
+          rollState.open = id
+          // a new roll clears any banner still on screen from the previous result
+          setToast(null); setJackpot(null); setCutin(null)
           setRoll({ id, dice: f.dice, title: f.title, sub: f.sub, cls: f.cls, triple: f.triple ?? null, closing: false })
           window.setTimeout(() => closeRoll(id), 1700)
         }

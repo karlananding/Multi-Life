@@ -5,9 +5,8 @@ import { defOf } from '../game/rules'
 import { priceOf, sellPrice } from '../game/actions'
 import { ITEM_MAP, MERCHANT_SHEET } from '../data/modernData'
 import { RARITY_STYLE, itemStatLine } from '../utils/ui'
-import { BigBtn, ItemSlot } from './common'
+import { BigBtn, DieBadge, ItemSlot } from './common'
 import SheetSprite from './SheetSprite'
-import PixelDie from './PixelDie'
 import { tipHandlers } from '../utils/stores'
 
 function Shell({ children, title, wide }: { children: ReactNode; title: string; wide?: boolean }) {
@@ -33,8 +32,8 @@ export function MerchantModal({ g, act }: { g: GameState; act: Bound }) {
           <div className="text-lg text-yellow-300">🪙 {g.coins}</div>
           {m.haggle ? (
             <div className="flex flex-col items-center gap-1">
-              <div className="flex gap-0.5">{m.haggle.map((v, i) => <PixelDie key={i} value={v} size={64} delay={i * 0.06} />)}</div>
-              <div className={`text-sm font-black ${m.mult < 1 ? 'text-emerald-300' : m.mult > 1 ? 'text-red-400' : 'text-slate-200'}`}>{sum} → ×{m.mult.toFixed(1)}</div>
+              <div className="flex items-center gap-1">{m.haggle.map((v, i) => <DieBadge key={i} v={v} />)}</div>
+              <div className={`text-sm font-black ${m.mult < 1 ? 'text-emerald-300' : m.mult > 1 ? 'text-red-400' : 'text-slate-200'}`}>{m.haggle.join(' + ')} = {sum} → ×{m.mult.toFixed(1)}</div>
             </div>
           ) : <div className="text-center text-xs text-slate-400">Roll to haggle before buying</div>}
         </div>
@@ -99,9 +98,9 @@ export function RouteModal({ g, act }: { g: GameState; act: Bound }) {
     <Shell title="🎲 Party Roll-off">
       <p className="text-base text-slate-300"><b>{ro.companion}</b> insists on the <b>{ro.wanted.icon} {ro.wanted.name}</b>. You chose the <b>{ro.chosen.icon} {ro.chosen.name}</b>. One d6 each — ties go to you.</p>
       <div className="my-4 flex items-center justify-center gap-10 text-center">
-        <div><div className="text-sm text-slate-400">You</div><PixelDie value={ro.hero} icon="?" size={128} ring="rounded-2xl ring-4 ring-cyan-400" rollKey={`h${ro.hero}`} /></div>
+        <div className="flex flex-col items-center gap-1"><div className="text-sm text-slate-400">You</div><DieBadge v={ro.hero ?? '?'} cls="h-12 min-w-12 text-2xl border-cyan-400" /></div>
         <div className="text-3xl font-black text-slate-500">VS</div>
-        <div><div className="text-sm text-slate-400">{ro.companion.split(' ')[0]}</div><PixelDie value={ro.ally} icon="?" size={128} tint={g.party.find((p) => p.name === ro.companion)?.element ?? 'water'} rollKey={`a${ro.ally}`} /></div>
+        <div className="flex flex-col items-center gap-1"><div className="text-sm text-slate-400">{ro.companion.split(' ')[0]}</div><DieBadge v={ro.ally ?? '?'} cls="h-12 min-w-12 text-2xl border-indigo-400" /></div>
       </div>
       <div className="text-center">
         {ro.hero === null ? <BigBtn onClick={act.rollRouteOff} cls="bg-amber-600 hover:bg-amber-500">🎲 Roll!</BigBtn>
